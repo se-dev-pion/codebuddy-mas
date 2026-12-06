@@ -18,7 +18,7 @@
 | `sessions.json` | 会话配置模板。**已被 `.gitignore` 忽略**，不要提交真实凭据 |
 | `LICENSE` | MIT |
 
-运行时用户配置位于 `~/.config/codebuddy/sessions.json`，可用 `CODEBUDDY_SESSIONS_FILE` 覆盖；各会话的独立配置目录位于 `~/.codebuddy-<name>`。
+运行时用户配置位于 `~/.config/codebuddy/sessions.json`，可用 `CODEBUDDY_SESSIONS_FILE` 覆盖；各会话的独立配置目录位于 `~/.codebuddy-<name>`。**配置文件或其父目录缺失时由脚本自动创建**（`ensure_sessions_file()`，预置内置 `ai`/`cn`，权限 `600`），不要改回「报错退出」，也不要让 README 要求用户手动 `mkdir`/`cp`。
 
 ## 文档分层原则
 
@@ -43,7 +43,7 @@ bash -n codebuddy-mas
 ./codebuddy-mas help
 ./codebuddy-mas -l en help    # 英文输出，改文案后两份都要核对
 
-# 列出会话（需要已存在的 sessions.json）
+# 列出会话（sessions.json 缺失时会自动创建）
 ./codebuddy-mas sessions
 ```
 
@@ -120,6 +120,8 @@ rm -rf "$TMP"
 - [ ] `./codebuddy-mas --language=en sessions` 的标签为 `[builtin]`/`[inline]`
 - [ ] `./codebuddy-mas -l xx help` 报「不支持的语言」且退出码为 `2`
 - [ ] `./codebuddy-mas -s inline -l en -p hi` 中 `-l en` 被消费、不传给假 CLI
+- [ ] 指向不存在的 `CODEBUDDY_SESSIONS_FILE` 时自动创建（含 `ai`/`cn`，权限 `600`），已存在的文件不被改动
+- [ ] 会话未配置 `configDir` 时回退到 `~/.codebuddy-<name>`，且目录自动创建
 
 ## 文档约定
 

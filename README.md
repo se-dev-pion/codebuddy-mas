@@ -18,6 +18,7 @@ codebuddy-mas -s work1                    # 自己添加的第三个账号
 
 - **多账号隔离**：每个会话拥有独立的配置目录、凭据文件和路由环境，互不污染
 - **零默认会话**：不指定 `-s` 直接报错并列出可用会话，杜绝误用账号
+- **零配置启动**：会话配置文件与配置目录缺失时自动创建，无需手动 `mkdir`/`cp`
 - **内置双版本**：开箱即用的 `ai`（国际版）与 `cn`（国内版），复用本机客户端已登录的凭据
 - **自定义会话**：一条交互式命令新增账号，凭据可内联、可引用文件、也可留空后走 `/login`
 - **凭据回收**：`sync` 把 CLI 落盘的最新凭据写回 `sessions.json`
@@ -34,18 +35,13 @@ CodeBuddy CLI 本体的安装、登录与配置请参考官方文档：[快速�
 chmod +x codebuddy-mas
 ln -s "$PWD/codebuddy-mas" /usr/local/bin/codebuddy-mas
 
-# 2. 准备会话配置（结构见下）
-mkdir -p ~/.config/codebuddy
-cp sessions.json ~/.config/codebuddy/sessions.json   # 若仓库内有模板
-chmod 600 ~/.config/codebuddy/sessions.json
+# 2. 直接运行——会话配置与目录缺失时会自动创建（含内置 ai/cn）
+codebuddy-mas sessions
 
 # 3. 若 CodeBuddy 包路径与默认值不同，设置它
 export CODEBUDDY_PKG_DIR="$(npm root -g)/@tencent-ai/codebuddy-code"
 
-# 4. 验证
-codebuddy-mas sessions
-
-# 5. 日常使用
+# 4. 日常使用
 codebuddy-mas -s ai -p "总结这个项目"    # 一次性提问
 codebuddy-mas -s cn                     # 交互式界面
 codebuddy-mas add                       # 新增自定义账号
@@ -55,7 +51,7 @@ codebuddy-mas -l en help                # 英文帮助（默认中文）
 
 ## 会话配置
 
-`~/.config/codebuddy/sessions.json`：
+`~/.config/codebuddy/sessions.json` **无需手动创建**：首次运行时若文件或其父目录不存在，会自动生成并预置内置会话 `ai`/`cn`（权限 `600`）；各会话的 `configDir` 与 `<configDir>/auth` 也按需创建。文件结构如下：
 
 ```json
 {

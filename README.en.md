@@ -18,6 +18,7 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 
 - **Multi-account isolation**: every session gets its own config directory, credential file and routing environment
 - **No default session**: running without `-s` errors out and lists available sessions
+- **Zero setup**: the session config file and its directories are created automatically when missing — no manual `mkdir`/`cp`
 - **Built-in editions**: `ai` (international) and `cn` (China) work out of the box, reusing credentials already on this machine
 - **Custom sessions**: one interactive command adds an account; credentials can be inlined, read from a file, or left empty until `/login`
 - **Credential capture**: `sync` writes the latest CLI-on-disk credentials back into `sessions.json`
@@ -34,22 +35,17 @@ For installing, signing in to and configuring the CodeBuddy CLI itself, see the 
 chmod +x codebuddy-mas
 ln -s "$PWD/codebuddy-mas" /usr/local/bin/codebuddy-mas
 
-# 2. Prepare the session config (schema below)
-mkdir -p ~/.config/codebuddy
-cp sessions.json ~/.config/codebuddy/sessions.json   # if a template ships in the repo
-chmod 600 ~/.config/codebuddy/sessions.json
+# 2. Just run it — the session config and its directories are created automatically (with built-in ai/cn)
+codebuddy-mas sessions
 
 # 3. If your CodeBuddy package path differs from the default, set it
 export CODEBUDDY_PKG_DIR="$(npm root -g)/@tencent-ai/codebuddy-code"
 
-# 4. Verify
-codebuddy-mas sessions
-
-# 5. Switch output to English (Chinese is the default)
+# 4. Switch output to English (Chinese is the default)
 codebuddy-mas -l en help                # per invocation
 alias codebuddy-mas='codebuddy-mas -l en'   # or add this to ~/.zshrc / ~/.bashrc to make it permanent
 
-# 6. Daily use
+# 5. Daily use
 codebuddy-mas -s ai -p "summarize this project"   # one-shot question
 codebuddy-mas -s cn                     # interactive session
 codebuddy-mas add                       # add a custom account
@@ -58,7 +54,7 @@ codebuddy-mas sync -s work1             # capture credentials after /login
 
 ## Session configuration
 
-`~/.config/codebuddy/sessions.json`:
+`~/.config/codebuddy/sessions.json` needs **no manual setup**: on first run, if the file or its parent directory is missing, it is generated with the built-in `ai`/`cn` sessions preloaded (mode `600`); each session's `configDir` and `<configDir>/auth` are created on demand. The schema is:
 
 ```json
 {

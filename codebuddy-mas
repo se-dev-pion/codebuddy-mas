@@ -91,8 +91,14 @@ m() {
     en:synced)             printf 'Captured the latest credentials of "%s" into sessions.json\n' "$1" ;;
     zh:err_must_session)   printf '错误: 必须用 -s/--session 显式指定会话。可用:\n' ;;
     en:err_must_session)   printf 'Error: a session must be selected explicitly with -s/--session. Available:\n' ;;
-    zh:err_no_config)      printf '错误: 配置文件不存在: %s\n' "$1" ;;
-    en:err_no_config)      printf 'Error: config file not found: %s\n' "$1" ;;
+    zh:err_no_config)      printf '错误: 无法创建配置文件: %s\n' "$1" ;;
+    en:err_no_config)      printf 'Error: cannot create config file: %s\n' "$1" ;;
+    zh:created_config)     printf '[codebuddy-mas] 已自动创建会话配置: %s（含内置会话 ai/cn）\n' "$1" ;;
+    en:created_config)     printf '[codebuddy-mas] Auto-created session config: %s (with built-in sessions ai/cn)\n' "$1" ;;
+    zh:desc_ai)            printf '国际版（www.codebuddy.ai）' ;;
+    en:desc_ai)            printf 'International (www.codebuddy.ai)' ;;
+    zh:desc_cn)            printf '国内版（www.codebuddy.cn）' ;;
+    en:desc_cn)            printf 'China (www.codebuddy.cn)' ;;
     zh:unknown_prefix)     printf '错误: sessions.json 中没有 session "%s"，可用: ' "$1" ;;
     en:unknown_prefix)     printf 'Error: no session "%s" in sessions.json; available: ' "$1" ;;
     zh:no_inline_cred)     printf '[codebuddy-mas] "%s" 无内联凭据：进入 CLI 后请运行 /login 登录，之后可 sync 回收\n' "$1" ;;
@@ -180,6 +186,8 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
 
 会话配置:
   文件: ~/.config/codebuddy/sessions.json（可用 CODEBUDDY_SESSIONS_FILE 覆盖）
+  文件或其父目录不存在时自动创建，并预置内置会话 ai/cn（权限 600）；
+  各会话的 configDir 与 <configDir>/auth 也会在需要时自动创建。
   字段:
     description           会话说明，列表与启动时显示
     configDir             独立配置目录，支持 ~ 展开；自定义会话建议 ~/.codebuddy-<name>
@@ -251,6 +259,9 @@ Subcommands:
 
 Session config:
   File: ~/.config/codebuddy/sessions.json (override with CODEBUDDY_SESSIONS_FILE)
+  If the file or its parent directory is missing, it is created automatically with
+  the built-in sessions ai/cn preloaded (mode 600); each session's configDir and
+  <configDir>/auth are created on demand too.
   Fields:
     description           Label shown in listings and at startup
     configDir             Isolated config directory; supports ~ expansion.
@@ -307,7 +318,40 @@ full_help() {
   if [[ "$LANG_CODE" == "en" ]]; then full_help_en; else full_help_zh; fi
 }
 
+# ---- 会话配置缺失时自动创建（含内置 ai/cn） ----
+# 只创建缺失的配置文件及其父目录，已存在时不做任何改动。
+ensure_sessions_file() {
+  [[ -f "$SESSIONS_FILE" ]] && return 0
+  if ! mkdir -p "$(dirname "$SESSIONS_FILE")" 2>/dev/null; then
+    m err_no_config "$SESSIONS_FILE" >&2
+    return 1
+  fi
+  local d_ai d_cn
+  d_ai=$(mn desc_ai)
+  d_cn=$(mn desc_cn)
+  if node -e '
+const fs=require("fs"),os=require("os"),path=require("path");
+const [file,dai,dcn]=process.argv.slice(1);
+const base=process.platform==="darwin"
+  ? path.join(os.homedir(),"Library","Application Support","CodeBuddyExtension","Data","Public","auth")
+  : process.platform==="win32"
+    ? path.join(os.homedir(),"AppData","Local","CodeBuddyExtension","Data","Public","auth")
+    : path.join(os.homedir(),".local","share","CodeBuddyExtension","Data","Public","auth");
+const cfg={sessions:{
+  ai:{description:dai,configDir:"~/.codebuddy-ai",clientAuthFile:path.join(base,"Tencent-Cloud.coding-copilot.info"),internetEnvironment:"external"},
+  cn:{description:dcn,configDir:"~/.codebuddy-cn",clientAuthFile:path.join(base,"codebuddy-cn.info"),internetEnvironment:"internal"}
+}};
+fs.writeFileSync(file,JSON.stringify(cfg,null,2)+"\n",{mode:0o600});
+' "$SESSIONS_FILE" "$d_ai" "$d_cn" 2>/dev/null; then
+    m created_config "$SESSIONS_FILE" >&2
+    return 0
+  fi
+  m err_no_config "$SESSIONS_FILE" >&2
+  return 1
+}
+
 list_sessions() {
+  ensure_sessions_file || return 1
   local label_builtin label_inline
   if [[ "$LANG_CODE" == "en" ]]; then
     label_builtin="  [builtin]  "; label_inline="  [inline]   "
@@ -373,10 +417,7 @@ fi
 
 # ---- add：交互式添加自定义会话 ----
 if [[ "$subcmd" == "add" ]]; then
-  if [[ ! -f "$SESSIONS_FILE" ]]; then
-    mkdir -p "$(dirname "$SESSIONS_FILE")"
-    echo '{"sessions":{}}' > "$SESSIONS_FILE"
-  fi
+  ensure_sessions_file || exit 1
 
   # 复用主解析循环拿 -s（可选；不给就在交互里问）
   session=""
@@ -491,6 +532,7 @@ parse_session_arg() {
 
 if [[ "$subcmd" == "remove" ]]; then
   parse_session_arg "$@"
+  ensure_sessions_file || exit 1
   missing_msg=$(mn err_session_missing "$session")
   builtin_msg=$(mn err_builtin_remove "$session")
   ok_msg=$(mn removed "$session" "$session")
@@ -509,6 +551,7 @@ fi
 
 if [[ "$subcmd" == "sync" ]]; then
   parse_session_arg "$@"
+  ensure_sessions_file || exit 1
   missing_msg=$(mn err_session_missing "$session")
   builtin_msg=$(mn err_builtin_sync "$session")
   ok_msg=$(mn synced "$session")
@@ -564,8 +607,7 @@ if [[ -z "$session" ]]; then
 fi
 
 if [[ ! -f "$SESSIONS_FILE" ]]; then
-  m err_no_config "$SESSIONS_FILE" >&2
-  exit 1
+  ensure_sessions_file || exit 1
 fi
 
 # ---- 读取会话配置 ----
@@ -587,6 +629,11 @@ CFG_DIR=$(sed -n '1p' <<<"$metadata")
 CLIENT_AUTH=$(sed -n '2p' <<<"$metadata")
 ENVIRON=$(sed -n '3p' <<<"$metadata")
 DESC=$(sed -n '4p' <<<"$metadata")
+
+# 未配置 configDir 时给个默认目录，避免 CLI 落到全局配置里
+if [[ -z "$CFG_DIR" ]]; then
+  CFG_DIR="$HOME/.codebuddy-$session"
+fi
 
 # ---- 凭据：内置指向客户端文件；自定义 inline 落盘 ----
 AUTH_FILE=""
