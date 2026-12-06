@@ -18,7 +18,7 @@
 | `sessions.json` | 会话配置模板。**已被 `.gitignore` 忽略**，不要提交真实凭据 |
 | `LICENSE` | MIT |
 
-运行时用户配置统一位于 `~/.codebuddy-mas/`（可用 `CODEBUDDY_MAS_HOME` 覆盖）：所有会话（含内置与自定义）保存在该目录下的 `sessions.json`（可用 `CODEBUDDY_SESSIONS_FILE` 覆盖），其它设置（当前为输出语言）保存在 `settings.json`（可用 `CODEBUDDY_SETTINGS_FILE` 覆盖）；各会话的独立配置目录仍位于 `~/.codebuddy-<name>`。**配置文件或其父目录缺失时由脚本自动创建**（`ensure_sessions_file()`，预置内置 `ai`/`cn`，权限 `600`），不要改回「报错退出」，也不要让 README 要求用户手动 `mkdir`/`cp`。旧的 `~/.config/codebuddy` 配置（`sessions.json` 与 `language`）在 `CODEBUDDY_MAS_HOME` 未设置时由 `migrate_legacy_config()` 一次性迁移，仅在目标文件不存在时生效。
+运行时用户配置统一位于 `~/.codebuddy-mas/`（可用 `CODEBUDDY_MAS_HOME` 覆盖）：所有会话（含内置与自定义）保存在该目录下的 `sessions.json`（可用 `CODEBUDDY_SESSIONS_FILE` 覆盖），其它设置（当前为输出语言）保存在 `settings.json`（可用 `CODEBUDDY_SETTINGS_FILE` 覆盖）；自定义会话的配置目录与凭据统一放在该目录下的 `sessions/<name>/` 子目录中（`clientAuthFile` 为 `<name>/auth/inline.info`），内置会话的独立配置目录仍位于 `~/.codebuddy-<name>`。**配置文件或其父目录缺失时由脚本自动创建**（`ensure_sessions_file()`，预置内置 `ai`/`cn`，权限 `600`），不要改回「报错退出」，也不要让 README 要求用户手动 `mkdir`/`cp`。旧的 `~/.config/codebuddy` 配置与旧版内联 `credentials` 会话**不再支持、不做迁移**，不要再加回兼容代码。
 
 ## 文档分层原则
 
@@ -65,13 +65,14 @@ bash -n codebuddy-mas
 
    `language` 子命令与它不同：它不是全局选项，只在 `language` 作为**第一个位置参数**时被识别为子命令（`language [zh|en]`），不带参数时交互式选择；选择会写入 `~/.codebuddy-mas/settings.json` 的 `language` 字段（可用 `CODEBUDDY_SETTINGS_FILE` 覆盖），脚本启动时读取，默认中文。不要重新加回 `-l/--language` 全局选项。
 
-4. **凭据落盘权限固定为 `600`**（`<configDir>/auth/inline.info`）。不要放宽。
+4. **凭据落盘权限固定为 `600`**（自定义会话的 `<会话目录>/auth/inline.info`）。不要放宽。
 
 5. **兼容 Bash 3.2**（macOS 自带）。避免使用 Bash 4+ 特性（关联数组、`${var,,}` 等）。
 
-6. **`add` 的凭据来源有三种**：粘贴 JSON、读取本机文件、留空占位。留空时 `credentials` 写 `null`，脚本必须继续启动 CLI，让用户 `/login` 后再 `sync` 回收。
+6. **`add` 的凭据来源有三种**：粘贴 JSON、读取本机文件、留空。前两种直接写入 `<会话目录>/auth/inline.info`（权限 `600`），`sessions.json` 只记录路径、不存明文；留空时只建目录、不建凭据文件，脚本必须继续启动 CLI，让用户 `/login` 由 CLI 写入。不要再把凭据内联回 `sessions.json`。
 
-7. **内置会话判定依赖 `clientAuthFile` 字段。** 存在该字段即视为内置，`remove`/`sync` 应拒绝处理。
+7. **会话分类不看字段有无，看路径归属。** 自定义会话 = `configDir` 位于 `<配置目录>/sessions/` 之下；其余（内置与手工写入的会话）均视为内置。`remove` 只删除本工具管理的自定义会话，其余一律拒绝，删除时连同其会话目录一起清理。`list_sessions` 的 `[内置]/[自定义]` 标签用同一规则判定。旧版带 `credentials` 内联字段的会话已不再支持。
+
 
 8. **所有面向用户的输出都要国际化，默认中文。** 实现分三层，新增字符串必须同时补齐 zh 与 en：
 
@@ -79,7 +80,7 @@ bash -n codebuddy-mas
    | --- | --- | --- |
    | 短消息（提示/错误） | `m()` 消息表 | 新增 `zh:<key>` 与 `en:<key>` 两条 `case` 分支 |
    | 用法与完整帮助 | `usage_zh()`/`usage_en()`、`full_help_zh()`/`full_help_en()` | 成对维护，用 `<<'HELP'` 引号 heredoc（`$wbEncrypted` 等保持字面量） |
-   | 会话列表标签 | `list_sessions()` | 按 `$LANG_CODE` 选 `[内置]/[内联]` 或 `[builtin]/[inline]` |
+   | 会话列表标签 | `list_sessions()` | 按 `$LANG_CODE` 选 `[内置]/[自定义]` 或 `[builtin]/[custom]` |
 
    - 传给 `node -e` 的消息用 `mn`（`m "$@" | tr -d '\n'`）取值，避免 `console.error` 重复补换行；消息文本一律作为 `process.argv` 参数传入，不要拼进 JS 源码，免得转义踩坑。
    - 新增语言时只需扩展 `set_lang()` 的 `case` 与消息表，不要散落写死文案。
@@ -96,14 +97,19 @@ chmod +x "$TMP/pkg/bin/codebuddy"
 
 node -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({sessions:{
   builtin:{description:"内置",configDir:process.argv[2]+"/.cb-builtin",clientAuthFile:process.argv[2]+"/auth.info",internetEnvironment:"external"},
-  inline:{description:"内联",configDir:process.argv[2]+"/.cb-inline",credentials:{auth:{accessToken:"tok"}}},
-  empty:{description:"空",configDir:process.argv[2]+"/.cb-empty",credentials:null}
+  noauth:{description:"无凭据字段",configDir:process.argv[2]+"/.cb-noauth"}
 }}))' "$TMP/s.json" "$TMP/home"
 
 export HOME="$TMP/home" CODEBUDDY_PKG_DIR="$TMP/pkg" CODEBUDDY_SESSIONS_FILE="$TMP/s.json"
-./codebuddy-mas -s inline
-./codebuddy-mas -s empty   # 应继续启动 CLI
-./codebuddy-mas -s inline -p hi -s empty  # 第二个 -s 应透传
+./codebuddy-mas -s builtin   # 凭据文件缺失时应继续启动 CLI 并提示 /login
+./codebuddy-mas -s noauth    # 未配置 clientAuthFile 时也应继续启动 CLI
+./codebuddy-mas -s builtin -p hi -s noauth  # 第二个 -s 应透传
+
+# 新版自定义会话：目录与凭据都在 ~/.codebuddy-mas/sessions/<name>/
+printf 'work1\n描述\n1\n1\n{"auth":{"accessToken":"tok"}}\nEND\n' | ./codebuddy-mas add
+./codebuddy-mas -s work1     # 直接读取会话目录中的凭据文件
+./codebuddy-mas sessions     # 内置/自定义标签正确
+./codebuddy-mas remove -s work1   # 条目与会话目录一并删除
 
 # 配置目录与语言持久化（不指定 CODEBUDDY_SESSIONS_FILE 时走 ~/.codebuddy-mas）
 unset CODEBUDDY_SESSIONS_FILE
@@ -118,17 +124,19 @@ rm -rf "$TMP"
 - [ ] `./codebuddy-mas help` 正常输出且退出码为 `0`
 - [ ] `./codebuddy-mas sessions` 正常列出会话
 - [ ] 无 `-s` 时打印用法、列出会话、退出码为 `2`
-- [ ] 内联凭据会话能落盘并启动 CLI，文件权限为 `600`
-- [ ] 空凭据会话能继续启动 CLI（不退出）
-- [ ] `sync` 能把 `inline.info` 回收进 `sessions.json`
-- [ ] 内置会话 `remove` 被拒绝
+- [ ] 凭据文件缺失的会话能继续启动 CLI 并提示 `/login`（不退出）
+- [ ] 未配置 `clientAuthFile` 的会话也能继续启动 CLI
+- [ ] `add` 后会话目录为 `~/.codebuddy-mas/sessions/<name>`，凭据在 `auth/inline.info`（权限 `600`），`sessions.json` 中无明文
+- [ ] 非本工具管理的会话 `remove` 被拒绝；自定义会话 `remove` 删除条目并清理会话目录
+- [ ] `sessions` 的 `[内置]/[自定义]` 标签正确
+- [ ] `sync` 不再是子命令（`codebuddy-mas sync` 走缺 `-s` 用法错误，rc=2）
 - [ ] `./codebuddy-mas language en` 之后 `help`/`sessions` 输出全英文，设置写入 `~/.codebuddy-mas/settings.json`
 - [ ] `./codebuddy-mas language zh` 切回中文；不带参数的 `language` 可交互选择
 - [ ] `./codebuddy-mas language xx` 报「不支持的语言」且退出码为 `2`
-- [ ] `language` 子命令不传给假 CLI（`-s inline language en` 中的 `language` 属于透传参数）
+- [ ] `language` 子命令不传给假 CLI（`-s builtin language en` 中的 `language` 属于透传参数）
 - [ ] 指向不存在的 `CODEBUDDY_SESSIONS_FILE` 时自动创建（含 `ai`/`cn`，权限 `600`），已存在的文件不被改动
 - [ ] 未指定任何环境变量时，`~/.codebuddy-mas/sessions.json`（权限 `600`）与 `settings.json`（权限 `600`）在需要时自动创建
-- [ ] 预置旧版 `~/.config/codebuddy/sessions.json` 与 `language` 时，首次运行迁移到 `~/.codebuddy-mas/`；设置 `CODEBUDDY_MAS_HOME` 时不迁移
+- [ ] 旧版 `~/.config/codebuddy/` 配置不会被读取或迁移
 - [ ] 会话未配置 `configDir` 时回退到 `~/.codebuddy-<name>`，且目录自动创建
 
 ## 文档约定
@@ -192,5 +200,5 @@ feat: 添加多账号会话包装脚本与中英文文档
 新增单文件 Bash 包装器，通过 -s/--session 显式选择会话，
 并用环境变量隔离各账号的配置目录、凭据与路由环境。
 
-验证：假 CLI 跑通内置/内联/空凭据三种会话。
+验证：假 CLI 跑通内置/无凭据两种会话。
 ```

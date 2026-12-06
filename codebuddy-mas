@@ -1,77 +1,15 @@
 #!/usr/bin/env bash
-# codebuddy-mas — CodeBuddy CLI 多账号会话包装器
-# codebuddy-mas — multi-account session wrapper for the CodeBuddy CLI
-#
-# 必须用 -s/--session 显式选会话，没有默认会话：
-# A session must be selected explicitly with -s/--session; there is no default.
-#
-#   codebuddy-mas -s ai -p hi        # 内置：国际版（www.codebuddy.ai）
-#   codebuddy-mas -s cn -p hi        # 内置：国内版（www.codebuddy.cn）
-#   codebuddy-mas -s myacct ...      # 自定义会话（~/.codebuddy-mas/sessions.json 中配置）
-#   codebuddy-mas sessions           # 列出会话
-#   codebuddy-mas add                # 交互式添加自定义会话（凭据内联 sessions.json）
-#   codebuddy-mas remove -s myacct   # 删除自定义会话
-#   codebuddy-mas language en        # 切换输出语言为英文（默认中文）
-#
-# 会话数据结构：
-#   内置 ai/cn — 引用本机客户端凭据文件（clientAuthFile 字段）
-#   自定义会话 — 全部 inline：凭据 JSON 内联在 credentials 字段，首次使用时落盘到
-#               configDir/auth/inline.info（chmod 600），之后由 CLI 维护刷新
-#
-# 自定义会话三种获取凭据的方式（add 时选择）：
-#   1) 粘贴凭据 JSON（从客户端/CLI 凭据文件复制内容）
-#   2) 引用本机已有凭据文件路径（脚本读取后内联）
-#   3) 留空 → 空凭据占位，直接 codebuddy-mas -s 新会话 进 CLI 跑 /login，
-#      登录后凭据会写回 sessions.json（sync 自动回收）
 set -euo pipefail
 
 PKG_DIR="${CODEBUDDY_PKG_DIR:-$HOME/.nvm/versions/node/v24.21.0/lib/node_modules/@tencent-ai/codebuddy-code}"
 
-# 配置统一放在 ~/.codebuddy-mas：sessions.json 存所有会话，settings.json 存其它设置
-# All config lives in ~/.codebuddy-mas: sessions.json for sessions, settings.json for the rest
 MAS_DIR="${CODEBUDDY_MAS_HOME:-$HOME/.codebuddy-mas}"
 SESSIONS_FILE="${CODEBUDDY_SESSIONS_FILE:-$MAS_DIR/sessions.json}"
 SETTINGS_FILE="${CODEBUDDY_SETTINGS_FILE:-$MAS_DIR/settings.json}"
+SESSIONS_DIR="$MAS_DIR/sessions"
 
-# 一次性迁移旧位置（~/.config/codebuddy）的会话与语言设置；仅在使用默认目录时执行。
-# One-time migration of the legacy ~/.config/codebuddy location (default dir only).
-MIGRATED_CONFIG=""
-migrate_legacy_config() {
-  [[ -z "${CODEBUDDY_MAS_HOME:-}" ]] || return 0
-  local legacy_dir="$HOME/.config/codebuddy"
-  if [[ ! -f "$SESSIONS_FILE" && -z "${CODEBUDDY_SESSIONS_FILE:-}" && -f "$legacy_dir/sessions.json" ]]; then
-    if mkdir -p "$MAS_DIR" 2>/dev/null && cp "$legacy_dir/sessions.json" "$SESSIONS_FILE" 2>/dev/null; then
-      chmod 600 "$SESSIONS_FILE" 2>/dev/null || true
-      MIGRATED_CONFIG="$SESSIONS_FILE"
-    fi
-  fi
-  if [[ ! -f "$SETTINGS_FILE" && -z "${CODEBUDDY_SETTINGS_FILE:-}" && -f "$legacy_dir/language" ]]; then
-    local legacy_lang
-    legacy_lang=$(tr -d '[:space:]' 2>/dev/null < "$legacy_dir/language") || legacy_lang=""
-    legacy_lang=$(printf '%s' "$legacy_lang" | tr '[:upper:]' '[:lower:]')
-    case "$legacy_lang" in
-      en|english) legacy_lang="en" ;;
-      *) legacy_lang="zh" ;;
-    esac
-    if mkdir -p "$(dirname "$SETTINGS_FILE")" 2>/dev/null; then
-      node -e '
-const fs=require("fs");
-const [file,lang]=process.argv.slice(1);
-fs.writeFileSync(file,JSON.stringify({language:lang},null,2)+"\n",{mode:0o600});
-fs.chmodSync(file,0o600);
-' "$SETTINGS_FILE" "$legacy_lang" 2>/dev/null || true
-    fi
-  fi
-  return 0
-}
-migrate_legacy_config
-
-# 输出语言：zh（默认）| en，用 language 子命令切换并持久化到 settings.json
-# Output language: zh (default) | en, switched (and persisted) with the language subcommand
 LANG_CODE="zh"
 
-# 启动时读取 settings.json 中保存的语言；文件缺失或内容非法时回退到中文
-# Load the saved language from settings.json; fall back to Chinese if missing/invalid
 if [[ -f "$SETTINGS_FILE" ]]; then
   saved_lang=$(node -e 'try{const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(typeof s?.language==="string"?s.language:"")}catch(e){}' "$SETTINGS_FILE" 2>/dev/null) || saved_lang=""
   saved_lang=$(printf '%s' "$saved_lang" | tr '[:upper:]' '[:lower:]')
@@ -80,8 +18,6 @@ if [[ -f "$SETTINGS_FILE" ]]; then
   esac
 fi
 
-# ---- 国际化消息表 / i18n message table ----
-# 所有面向用户的短消息都从这里取；新增字符串必须同时提供 zh 与 en。
 m() {
   local key="$1"; shift
   case "$LANG_CODE:$key" in
@@ -103,8 +39,8 @@ m() {
     en:ask_env_choice)     printf 'Choose [1/2]: ' ;;
     zh:err_bad_choice)     printf '错误: 无效选择\n' ;;
     en:err_bad_choice)     printf 'Error: invalid choice\n' ;;
-    zh:ask_cred)           printf '凭据来源:\n  1) 粘贴凭据 JSON（结尾单独一行输入 END）\n  2) 从本机凭据文件读取（输入文件路径）\n  3) 留空占位 —— 之后直接 -s 进 CLI 跑 /login，再 sync 回收\n' ;;
-    en:ask_cred)           printf 'Credential source:\n  1) Paste credential JSON (type END on its own line to finish)\n  2) Read from a local credential file (enter the path)\n  3) Leave empty — then run -s to enter the CLI, /login, and sync afterwards\n' ;;
+    zh:ask_cred)           printf '凭据来源:\n  1) 粘贴凭据 JSON（结尾单独一行输入 END）\n  2) 从本机凭据文件读取（输入文件路径）\n  3) 留空 —— 之后直接 -s 进 CLI 跑 /login，凭据由 CLI 写入会话目录\n' ;;
+    en:ask_cred)           printf 'Credential source:\n  1) Paste credential JSON (type END on its own line to finish)\n  2) Read from a local credential file (enter the path)\n  3) Leave empty — then run -s to enter the CLI and /login; the CLI writes credentials into the session directory\n' ;;
     zh:ask_cred_choice)    printf '选择 [1/2/3]: ' ;;
     en:ask_cred_choice)    printf 'Choose [1/2/3]: ' ;;
     zh:paste_json)         printf '粘贴凭据 JSON（结尾单独一行输入 END）:\n' ;;
@@ -115,46 +51,38 @@ m() {
     en:ask_cred_path)      printf 'Credential file path: ' ;;
     zh:err_no_file)        printf '错误: 文件不存在: %s\n' "$1" ;;
     en:err_no_file)        printf 'Error: file not found: %s\n' "$1" ;;
-    zh:err_encrypted)      printf '错误: 该凭据是加密 dict（$wbEncrypted），CLI 解不开，不能内联。请改用 CLI 登录产生的明文凭据。\n' ;;
+    zh:err_encrypted)      printf '错误: 该凭据是加密 dict（$wbEncrypted），CLI 解不开，不能使用。请改用 CLI 登录产生的明文凭据。\n' ;;
     en:err_encrypted)      printf 'Error: this credential is an encrypted dict ($wbEncrypted) the CLI cannot decrypt; use plaintext credentials produced by a CLI login instead.\n' ;;
-    zh:added_inline)       printf '已添加会话 "%s"（凭据已内联）\n' "$1" ;;
-    en:added_inline)       printf 'Added session "%s" (credentials inlined)\n' "$1" ;;
-    zh:added_empty)        printf '已添加会话 "%s"（凭据占位为空，首次使用后可 sync 回收）\n' "$1" ;;
-    en:added_empty)        printf 'Added session "%s" (credentials left empty; run sync after first use)\n' "$1" ;;
+    zh:added_creds)        printf '已添加会话 "%s"（凭据已写入会话目录）\n' "$1" ;;
+    en:added_creds)        printf 'Added session "%s" (credentials written into the session directory)\n' "$1" ;;
+    zh:added_empty)        printf '已添加会话 "%s"（凭据留空，首次使用时进 CLI 跑 /login）\n' "$1" ;;
+    en:added_empty)        printf 'Added session "%s" (credentials left empty; run /login on first use)\n' "$1" ;;
     zh:add_done)           printf '\n完成。使用: codebuddy-mas -s %s\n' "$1" ;;
     en:add_done)           printf '\nDone. Use: codebuddy-mas -s %s\n' "$1" ;;
     zh:err_need_session)   printf '错误: 需要 -s <name>\n' ;;
     en:err_need_session)   printf 'Error: -s <name> is required\n' ;;
     zh:err_session_missing) printf '错误: 会话 "%s" 不存在\n' "$1" ;;
     en:err_session_missing) printf 'Error: session "%s" does not exist\n' "$1" ;;
-    zh:err_builtin_remove) printf '错误: "%s" 是内置会话（引用客户端凭据），不能删除\n' "$1" ;;
-    en:err_builtin_remove) printf 'Error: "%s" is a built-in session (references client credentials) and cannot be removed\n' "$1" ;;
-    zh:removed)            printf '已删除会话 "%s"（其 configDir 未动，如需清理请手动删 ~/.codebuddy-%s）\n' "$1" "$2" ;;
-    en:removed)            printf 'Removed session "%s" (its configDir was left untouched; delete ~/.codebuddy-%s manually if needed)\n' "$1" "$2" ;;
-    zh:err_builtin_sync)   printf '错误: "%s" 是内置会话（引用客户端凭据），无需 sync\n' "$1" ;;
-    en:err_builtin_sync)   printf 'Error: "%s" is a built-in session (references client credentials); sync is not needed\n' "$1" ;;
-    zh:err_no_disk_cred)   printf '错误: 落盘凭据不存在: %s（该会话还没用过？）\n' "$1" ;;
-    en:err_no_disk_cred)   printf 'Error: on-disk credentials not found: %s (has this session been used yet?)\n' "$1" ;;
-    zh:synced)             printf '已把 "%s" 的最新凭据回收进 sessions.json\n' "$1" ;;
-    en:synced)             printf 'Captured the latest credentials of "%s" into sessions.json\n' "$1" ;;
+    zh:err_builtin_remove) printf '错误: "%s" 不是本工具管理的自定义会话（内置会话与手工配置的会话需手动编辑 sessions.json）\n' "$1" ;;
+    en:err_builtin_remove) printf 'Error: "%s" is not a custom session managed by this tool (built-in and hand-written sessions must be edited in sessions.json)\n' "$1" ;;
+    zh:removed)            printf '已删除会话 "%s"（含会话目录 %s）\n' "$1" "$2" ;;
+    en:removed)            printf 'Removed session "%s" (including its directory %s)\n' "$1" "$2" ;;
+    zh:err_no_session_dir) printf '错误: 无法创建会话目录: %s\n' "$1" ;;
+    en:err_no_session_dir) printf 'Error: cannot create the session directory: %s\n' "$1" ;;
+    zh:err_no_cred_write)  printf '错误: 无法写入凭据文件: %s\n' "$1" ;;
+    en:err_no_cred_write)  printf 'Error: cannot write the credential file: %s\n' "$1" ;;
     zh:err_must_session)   printf '错误: 必须用 -s/--session 显式指定会话。可用:\n' ;;
     en:err_must_session)   printf 'Error: a session must be selected explicitly with -s/--session. Available:\n' ;;
     zh:err_no_config)      printf '错误: 无法创建配置文件: %s\n' "$1" ;;
     en:err_no_config)      printf 'Error: cannot create config file: %s\n' "$1" ;;
     zh:created_config)     printf '[codebuddy-mas] 已自动创建会话配置: %s（含内置会话 ai/cn）\n' "$1" ;;
     en:created_config)     printf '[codebuddy-mas] Auto-created session config: %s (with built-in sessions ai/cn)\n' "$1" ;;
-    zh:migrated_config)    printf '[codebuddy-mas] 已把旧配置从 ~/.config/codebuddy 迁移到: %s\n' "$1" ;;
-    en:migrated_config)    printf '[codebuddy-mas] Migrated the legacy config from ~/.config/codebuddy to: %s\n' "$1" ;;
     zh:desc_ai)            printf '国际版（www.codebuddy.ai）' ;;
     en:desc_ai)            printf 'International (www.codebuddy.ai)' ;;
     zh:desc_cn)            printf '国内版（www.codebuddy.cn）' ;;
     en:desc_cn)            printf 'China (www.codebuddy.cn)' ;;
     zh:unknown_prefix)     printf '错误: sessions.json 中没有 session "%s"，可用: ' "$1" ;;
     en:unknown_prefix)     printf 'Error: no session "%s" in sessions.json; available: ' "$1" ;;
-    zh:no_inline_cred)     printf '[codebuddy-mas] "%s" 无内联凭据：进入 CLI 后请运行 /login 登录，之后可 sync 回收\n' "$1" ;;
-    en:no_inline_cred)     printf '[codebuddy-mas] "%s" has no inline credentials: run /login inside the CLI, then sync to capture them\n' "$1" ;;
-    zh:wrote_inline)       printf '[codebuddy-mas] 已将 "%s" 的内联凭据落盘: %s\n' "$1" "$2" ;;
-    en:wrote_inline)       printf '[codebuddy-mas] Wrote inline credentials of "%s" to: %s\n' "$1" "$2" ;;
     zh:no_auth_file)       printf '[codebuddy-mas] 该会话尚无凭据文件，进入后请运行 /login 登录\n' ;;
     en:no_auth_file)       printf '[codebuddy-mas] This session has no credential file yet; run /login after entering the CLI\n' ;;
     zh:err_lang_invalid)   printf '错误: 不支持的语言: %s（可用: zh, en）\n' "$1" ;;
@@ -175,13 +103,7 @@ m() {
   esac
 }
 
-# 供 node 传递的消息：去掉结尾换行，避免 console.error 再补一个造成空行。
-# Messages passed to node: strip the trailing newline so console.error doesn't double it.
 mn() { m "$@" | tr -d '\n'; }
-
-# 迁移提示放在消息表定义之后，才能按最终语言输出
-# Report the migration after the message table exists, so it uses the resolved language
-[[ -n "$MIGRATED_CONFIG" ]] && m migrated_config "$MIGRATED_CONFIG" >&2
 
 usage_zh() {
   cat >&2 <<'USAGE'
@@ -193,8 +115,7 @@ usage_zh() {
   codebuddy-mas sessions           列出会话
   codebuddy-mas language [zh|en]   切换输出语言（无参数则交互选择，默认中文）
   codebuddy-mas add                交互式添加自定义会话
-  codebuddy-mas remove -s <name>   删除自定义会话
-  codebuddy-mas sync -s <name>     把 CLI 落盘的最新凭据回收进 sessions.json
+  codebuddy-mas remove -s <name>   删除自定义会话（含会话目录）
 示例:
   codebuddy-mas -s ai              # 国际版（www.codebuddy.ai）
   codebuddy-mas -s cn              # 国内版（www.codebuddy.cn）
@@ -213,8 +134,7 @@ Subcommands:
   codebuddy-mas sessions           List sessions
   codebuddy-mas language [zh|en]   Switch output language (interactive if omitted; Chinese by default)
   codebuddy-mas add                Add a custom session interactively
-  codebuddy-mas remove -s <name>   Remove a custom session
-  codebuddy-mas sync -s <name>     Capture the CLI's latest on-disk credentials into sessions.json
+  codebuddy-mas remove -s <name>   Remove a custom session (including its directory)
 Examples:
   codebuddy-mas -s ai              # International (www.codebuddy.ai)
   codebuddy-mas -s cn              # China (www.codebuddy.cn)
@@ -245,8 +165,7 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   sessions                         列出所有会话
   language [zh|en]                 切换输出语言并持久化：无参数时交互选择，带参数直接切换
   add [-s <name>]                  交互式添加自定义会话
-  remove -s <name>                 删除自定义会话（内置会话不可删）
-  sync -s <name>                   把 CLI 落盘的最新凭据回收进 sessions.json
+  remove -s <name>                 删除自定义会话及其会话目录（仅限本工具管理的会话）
 
 输出语言:
   默认为中文，language 子命令的选择会保存到 ~/.codebuddy-mas/settings.json，
@@ -256,29 +175,31 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   目录: ~/.codebuddy-mas（可用 CODEBUDDY_MAS_HOME 覆盖，其它配置也放这里）
   sessions.json   所有会话（含内置与自定义），缺失时自动创建并预置 ai/cn
   settings.json   其它设置（当前为 language 输出语言）
+  sessions/       自定义会话目录，每个会话一个子目录 <name>/
 
 会话配置:
   文件: ~/.codebuddy-mas/sessions.json
-  文件或其父目录不存在时自动创建，并预置内置会话 ai/cn（权限 600）；
-  各会话的 configDir 与 <configDir>/auth 也会在需要时自动创建。
-  旧位置 ~/.config/codebuddy 的配置会在首次运行时自动迁移（仅默认目录）。
-  字段:
+  文件或其父目录不存在时自动创建，并预置内置会话 ai/cn（权限 600）。
+  内置与自定义会话格式统一，都通过 configDir + clientAuthFile 引用路径：
     description           会话说明，列表与启动时显示
-    configDir             独立配置目录，支持 ~ 展开；自定义会话建议 ~/.codebuddy-<name>
-    clientAuthFile        内置会话专用，指向本机客户端凭据文件；存在该字段即为内置
+    configDir             独立配置目录，支持 ~ 展开
+    clientAuthFile        凭据文件路径，支持 ~ 展开
     internetEnvironment   路由环境：external（国际版）| internal（国内版）
-    credentials           自定义会话凭据；null 表示尚未登录，走 /login 后 sync 回收
 
   内置会话:
-    ai   国际版（www.codebuddy.ai），复用本机客户端凭据
-    cn   国内版（www.codebuddy.cn），复用本机客户端凭据
+    ai   国际版（www.codebuddy.ai），configDir 为 ~/.codebuddy-ai，
+         clientAuthFile 指向本机客户端凭据
+    cn   国内版（www.codebuddy.cn），configDir 为 ~/.codebuddy-cn，
+         clientAuthFile 指向本机客户端凭据
   自定义会话:
-    凭据内联在 credentials，首次使用落盘到 <configDir>/auth/inline.info（权限 600）
+    configDir 为 ~/.codebuddy-mas/sessions/<name>，
+    clientAuthFile 为 <configDir>/auth/inline.info（权限 600）
+    凭据只存在会话目录中，sessions.json 不保存明文
 
 凭据来源（add 时选择）:
-  1) 粘贴凭据 JSON（结尾单独一行输入 END）
+  1) 粘贴凭据 JSON（结尾单独一行输入 END）—— 写入会话目录的 auth/inline.info
   2) 读取本机凭据文件（加密凭据 $wbEncrypted 不支持，CLI 解不开）
-  3) 留空占位 → 进入 CLI 执行 /login → codebuddy-mas sync -s <name>
+  3) 留空 → 进入 CLI 执行 /login，凭据由 CLI 直接写入会话目录
 
 环境变量:
   CODEBUDDY_PKG_DIR                CodeBuddy 包目录
@@ -293,7 +214,7 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
 参数透传:
   只有出现在位置参数之前的第一个 -s/--session 会被识别为会话选择，
   之后的 -s 等参数一律原样传给 codebuddy。除 help/sessions/language/add/
-  remove/sync 之外的参数不做解析，全部透传。
+  remove 之外的参数不做解析，全部透传。
 
 示例:
   codebuddy-mas -s ai -p "解释这个仓库"
@@ -301,7 +222,7 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   codebuddy-mas -s cn -c
   codebuddy-mas add -s work1
   codebuddy-mas -s work1 --model gpt-5.5 -p hi
-  codebuddy-mas sync -s work1
+  codebuddy-mas remove -s work1
   codebuddy-mas language en
 
 退出码:
@@ -331,8 +252,7 @@ Subcommands:
   language [zh|en]                 Switch and persist the output language: interactive
                                    without an argument, direct with one
   add [-s <name>]                  Add a custom session interactively
-  remove -s <name>                 Remove a custom session (built-ins cannot be removed)
-  sync -s <name>                   Capture the CLI's latest on-disk credentials into sessions.json
+  remove -s <name>                 Remove a custom session and its directory (managed sessions only)
 
 Output language:
   Chinese by default. The choice made with the language subcommand is saved to
@@ -343,36 +263,35 @@ Config files:
   Directory: ~/.codebuddy-mas (override with CODEBUDDY_MAS_HOME; other settings go here too)
   sessions.json   All sessions (built-in and custom); created with ai/cn when missing
   settings.json   Other settings (currently the language)
+  sessions/       Custom session directories, one subdirectory <name>/ per session
 
 Session config:
   File: ~/.codebuddy-mas/sessions.json
   If the file or its parent directory is missing, it is created automatically with
-  the built-in sessions ai/cn preloaded (mode 600); each session's configDir and
-  <configDir>/auth are created on demand too.
-  Config from the legacy ~/.config/codebuddy location is migrated on first run
-  (default directory only).
-  Fields:
+  the built-in sessions ai/cn preloaded (mode 600).
+  Built-in and custom sessions share one format, both pointing at paths:
     description           Label shown in listings and at startup
-    configDir             Isolated config directory; supports ~ expansion.
-                          Custom sessions conventionally use ~/.codebuddy-<name>
-    clientAuthFile        Built-in sessions only: path to a local client credential
-                          file. Its presence marks the session as built-in
+    configDir             Isolated config directory; supports ~ expansion
+    clientAuthFile        Credential file path; supports ~ expansion
     internetEnvironment   Routing environment: external (international) | internal (China)
-    credentials           Credentials for custom sessions; null means not logged in
-                          yet — run /login, then sync to capture them
 
   Built-in sessions:
-    ai   International (www.codebuddy.ai), reuses local client credentials
-    cn   China (www.codebuddy.cn), reuses local client credentials
+    ai   International (www.codebuddy.ai): configDir ~/.codebuddy-ai,
+         clientAuthFile points at the local client credentials
+    cn   China (www.codebuddy.cn): configDir ~/.codebuddy-cn,
+         clientAuthFile points at the local client credentials
   Custom sessions:
-    Credentials are inlined under credentials and written to
-    <configDir>/auth/inline.info (mode 600) on first use
+    configDir is ~/.codebuddy-mas/sessions/<name>,
+    clientAuthFile is <configDir>/auth/inline.info (mode 600)
+    Credentials live only in the session directory; sessions.json holds no plaintext
 
 Credential sources (chosen during add):
-  1) Paste credential JSON (type END on its own line to finish)
+  1) Paste credential JSON (type END on its own line to finish) — written to the
+     session directory's auth/inline.info
   2) Read from a local credential file (encrypted $wbEncrypted blobs are rejected;
      the CLI cannot decrypt them)
-  3) Leave empty → enter the CLI, run /login, then codebuddy-mas sync -s <name>
+  3) Leave empty → enter the CLI and run /login; the CLI writes credentials into
+     the session directory directly
 
 Environment variables:
   CODEBUDDY_PKG_DIR                CodeBuddy package directory
@@ -387,7 +306,7 @@ Environment variables:
 Argument passing:
   Only the first -s/--session appearing before any positional argument selects the
   session; any later -s is forwarded to codebuddy. Arguments other than the
-  help/sessions/language/add/remove/sync subcommands are never parsed and are all
+  help/sessions/language/add/remove subcommands are never parsed and are all
   forwarded.
 
 Examples:
@@ -396,7 +315,7 @@ Examples:
   codebuddy-mas -s cn -c
   codebuddy-mas add -s work1
   codebuddy-mas -s work1 --model gpt-5.5 -p hi
-  codebuddy-mas sync -s work1
+  codebuddy-mas remove -s work1
   codebuddy-mas language en
 
 Exit codes:
@@ -410,8 +329,6 @@ full_help() {
   if [[ "$LANG_CODE" == "en" ]]; then full_help_en; else full_help_zh; fi
 }
 
-# ---- 会话配置缺失时自动创建（含内置 ai/cn） ----
-# 只创建缺失的配置文件及其父目录，已存在时不做任何改动。
 ensure_sessions_file() {
   [[ -f "$SESSIONS_FILE" ]] && return 0
   if ! mkdir -p "$(dirname "$SESSIONS_FILE")" 2>/dev/null; then
@@ -444,23 +361,27 @@ fs.writeFileSync(file,JSON.stringify(cfg,null,2)+"\n",{mode:0o600});
 
 list_sessions() {
   ensure_sessions_file || return 1
-  local label_builtin label_inline
+  local label_builtin label_custom
   if [[ "$LANG_CODE" == "en" ]]; then
-    label_builtin="  [builtin]  "; label_inline="  [inline]   "
+    label_builtin="  [builtin]  "; label_custom="  [custom]   "
   else
-    label_builtin="  [内置]  "; label_inline="  [内联]  "
+    label_builtin="  [内置]  "; label_custom="  [自定义]  "
   fi
   node -e '
-const fs=require("fs");
-const [p,lb,li]=process.argv.slice(1);
+const fs=require("fs"),os=require("os"),path=require("path");
+const [p,lb,lc,sdir]=process.argv.slice(1);
+const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
+const base=path.resolve(sdir)+path.sep;
+const isCustom=v=>{
+  const d=ex(v.configDir);
+  return d!==""&&path.resolve(d).startsWith(base);
+};
 const c=JSON.parse(fs.readFileSync(p,"utf8"));
 for(const [n,v] of Object.entries(c.sessions||{}))
-  console.log("  "+n.padEnd(16)+(v.credentials===undefined?lb:li)+(v.description||""));
-' "$SESSIONS_FILE" "$label_builtin" "$label_inline"
+  console.log("  "+n.padEnd(16)+(isCustom(v)?lc:lb)+(v.description||""));
+' "$SESSIONS_FILE" "$label_builtin" "$label_custom" "$SESSIONS_DIR"
 }
 
-# ---- 语言切换 / language subcommand ----
-# 只设置当前进程的 LANG_CODE；持久化由 save_lang 负责。
 set_lang() {
   local v lc
   v="$1"
@@ -472,8 +393,6 @@ set_lang() {
   esac
 }
 
-# 把当前 LANG_CODE 合并写入 SETTINGS_FILE 的 language 字段，保留其它设置。
-# Merge the current LANG_CODE into settings.json, keeping any other settings.
 save_lang() {
   if ! mkdir -p "$(dirname "$SETTINGS_FILE")" 2>/dev/null; then
     m err_lang_save "$SETTINGS_FILE" >&2
@@ -494,9 +413,8 @@ fs.chmodSync(file,0o600);
   fi
 }
 
-# ---- 子命令分发 ----
 subcmd=""
-if [[ $# -gt 0 && ( "$1" == "help" || "$1" == "-h" || "$1" == "--help" || "$1" == "sessions" || "$1" == "language" || "$1" == "add" || "$1" == "remove" || "$1" == "sync" ) ]]; then
+if [[ $# -gt 0 && ( "$1" == "help" || "$1" == "-h" || "$1" == "--help" || "$1" == "sessions" || "$1" == "language" || "$1" == "add" || "$1" == "remove" ) ]]; then
   subcmd="$1"; shift
 fi
 
@@ -508,16 +426,13 @@ if [[ "$subcmd" == "sessions" ]]; then
   list_sessions; exit 0
 fi
 
-# ---- language：切换并持久化输出语言 ----
 if [[ "$subcmd" == "language" ]]; then
   if [[ $# -gt 1 ]]; then
     m err_lang_extra >&2; exit 2
   fi
   if [[ $# -eq 1 ]]; then
-    # 带参数直接切换
     set_lang "$1" || exit 2
   else
-    # 无参数交互式选择
     m lang_title
     m ask_lang
     read -r -p "$(m ask_lang_choice)" lang_choice || lang_choice=""
@@ -533,11 +448,9 @@ if [[ "$subcmd" == "language" ]]; then
   exit 0
 fi
 
-# ---- add：交互式添加自定义会话 ----
 if [[ "$subcmd" == "add" ]]; then
   ensure_sessions_file || exit 1
 
-  # 复用主解析循环拿 -s（可选；不给就在交互里问）
   session=""
   seen_session=0
   while [[ $# -gt 0 ]]; do
@@ -557,7 +470,6 @@ if [[ "$subcmd" == "add" ]]; then
   fi
   [[ "$session" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { m err_bad_name >&2; exit 2; }
 
-  # 名字冲突检查
   exists_msg=$(mn err_exists "$session")
   node -e '
 const fs=require("fs");
@@ -612,27 +524,55 @@ process.stdout.write(JSON.stringify(j,null,2));' "$cred_path" "$encrypted_msg") 
       m err_bad_choice >&2; exit 2 ;;
   esac
 
-  if [[ -n "$cred_json" ]]; then added_msg=$(mn added_inline "$session"); else added_msg=$(mn added_empty "$session"); fi
-  node -e '
+  if [[ -n "$cred_json" ]]; then added_msg=$(mn added_creds "$session"); else added_msg=$(mn added_empty "$session"); fi
+
+  sdir="$SESSIONS_DIR/$session"
+  created_dir=0
+  [[ -d "$sdir" ]] || created_dir=1
+  if ! mkdir -p "$sdir/auth" 2>/dev/null; then
+    m err_no_session_dir "$sdir" >&2; exit 1
+  fi
+  if [[ "$sdir" == "$HOME"/* ]]; then
+    sdir_display="~${sdir#"$HOME"}"
+  else
+    sdir_display="$sdir"
+  fi
+  auth_display="$sdir_display/auth/inline.info"
+
+  if [[ -n "$cred_json" ]]; then
+    if ! node -e '
 const fs=require("fs");
-const [file,name,desc,environ,cred,okmsg]=process.argv.slice(1);
+const [out,cred]=process.argv.slice(1);
+fs.writeFileSync(out,JSON.stringify(JSON.parse(cred),null,2)+"\n",{mode:0o600});
+fs.chmodSync(out,0o600);
+' "$sdir/auth/inline.info" "$cred_json" 2>/dev/null; then
+      [[ $created_dir -eq 1 ]] && rm -rf "$sdir" 2>/dev/null
+      m err_no_cred_write "$sdir/auth/inline.info" >&2; exit 1
+    fi
+  fi
+
+  if ! node -e '
+const fs=require("fs");
+const [file,name,desc,environ,cfg,auth,okmsg]=process.argv.slice(1);
 const c=JSON.parse(fs.readFileSync(file,"utf8"));
 c.sessions=c.sessions||{};
 c.sessions[name]={
   ...(desc?{description:desc}:{}),
-  configDir:"~/.codebuddy-"+name,
-  internetEnvironment:environ,
-  credentials:cred?JSON.parse(cred):null
+  configDir:cfg,
+  clientAuthFile:auth,
+  internetEnvironment:environ
 };
 fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");
 console.log(okmsg);' \
-    "$SESSIONS_FILE" "$session" "$desc" "$environ" "$cred_json" "$added_msg" || exit 1
+    "$SESSIONS_FILE" "$session" "$desc" "$environ" "$sdir_display" "$auth_display" "$added_msg"; then
+    [[ $created_dir -eq 1 ]] && rm -rf "$sdir" 2>/dev/null
+    exit 1
+  fi
 
   m add_done "$session"
   exit 0
 fi
 
-# ---- remove / sync 共用：先解析 -s ----
 parse_session_arg() {
   session=""
   while [[ $# -gt 0 ]]; do
@@ -653,44 +593,26 @@ if [[ "$subcmd" == "remove" ]]; then
   ensure_sessions_file || exit 1
   missing_msg=$(mn err_session_missing "$session")
   builtin_msg=$(mn err_builtin_remove "$session")
-  ok_msg=$(mn removed "$session" "$session")
-  node -e '
-const fs=require("fs");
-const [file,name,missing,builtin,okmsg]=process.argv.slice(1);
-const c=JSON.parse(fs.readFileSync(file,"utf8"));
-if(!c.sessions?.[name]){console.error(missing);process.exit(1);}
-if(c.sessions[name].clientAuthFile){console.error(builtin);process.exit(1);}
-delete c.sessions[name];
-fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");
-console.log(okmsg);' \
-    "$SESSIONS_FILE" "$session" "$missing_msg" "$builtin_msg" "$ok_msg" || exit 1
-  exit 0
-fi
-
-if [[ "$subcmd" == "sync" ]]; then
-  parse_session_arg "$@"
-  ensure_sessions_file || exit 1
-  missing_msg=$(mn err_session_missing "$session")
-  builtin_msg=$(mn err_builtin_sync "$session")
-  ok_msg=$(mn synced "$session")
+  ok_msg=$(mn removed "$session" '@DIR@')
   node -e '
 const fs=require("fs"),os=require("os"),path=require("path");
-const [file,name,missing,builtin,okmsg]=process.argv.slice(1);
+const [file,name,missing,builtin,okmsg,sdir]=process.argv.slice(1);
 const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
+const base=path.resolve(sdir)+path.sep;
 const c=JSON.parse(fs.readFileSync(file,"utf8"));
-const v=c.sessions?.[name];
+const v=(c.sessions||{})[name];
 if(!v){console.error(missing);process.exit(1);}
-if(v.clientAuthFile){console.error(builtin);process.exit(1);}
-const disk=ex(v.configDir)+"/auth/inline.info";
-if(!fs.existsSync(disk)){console.error(process.argv[6].replace("%s",disk));process.exit(1);}
-v.credentials=JSON.parse(fs.readFileSync(disk,"utf8"));
+const d=ex(v.configDir);
+if(!(d&&path.resolve(d).startsWith(base))){console.error(builtin);process.exit(1);}
+delete c.sessions[name];
 fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");
-console.log(okmsg);' \
-    "$SESSIONS_FILE" "$session" "$missing_msg" "$builtin_msg" "$ok_msg" "$(mn err_no_disk_cred '%s')" || exit 1
+const target=path.resolve(d);
+try{fs.rmSync?fs.rmSync(target,{recursive:true,force:true}):fs.rmdirSync(target,{recursive:true});}catch(e){}
+console.log(okmsg.replace("@DIR@",v.configDir||target));
+' "$SESSIONS_FILE" "$session" "$missing_msg" "$builtin_msg" "$ok_msg" "$SESSIONS_DIR" || exit 1
   exit 0
 fi
 
-# ---- 主流程：解析 -s/--session（必填；只认位置参数前的第一个；其余透传） ----
 session=""
 rest=()
 seen_session=0
@@ -728,64 +650,44 @@ if [[ ! -f "$SESSIONS_FILE" ]]; then
   ensure_sessions_file || exit 1
 fi
 
-# ---- 读取会话配置 ----
 unknown_prefix=$(mn unknown_prefix "$session")
 metadata=$(node -e '
-const fs=require("fs");
-const [file,name,prefix]=process.argv.slice(1);
+const fs=require("fs"),os=require("os"),path=require("path");
+const [file,name,prefix,sdir]=process.argv.slice(1);
+const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
+const base=path.resolve(sdir)+path.sep;
 const c=JSON.parse(fs.readFileSync(file,"utf8"));
 const v=(c.sessions||{})[name];
 if(!v){console.error(prefix+Object.keys(c.sessions||{}).join(", "));process.exit(1);}
-const ex=s=>s&&s.startsWith("~")?require("os").homedir()+s.slice(1):s;
-console.log(ex(v.configDir)||"");
+const cfg=ex(v.configDir)||"";
+const custom=cfg!==""&&path.resolve(cfg).startsWith(base);
+console.log(cfg);
 console.log(ex(v.clientAuthFile)||"");
 console.log(v.internetEnvironment||"");
 console.log(v.description||"");
-' "$SESSIONS_FILE" "$session" "$unknown_prefix") || exit 1
+console.log(custom?"1":"0");
+' "$SESSIONS_FILE" "$session" "$unknown_prefix" "$SESSIONS_DIR") || exit 1
 
 CFG_DIR=$(sed -n '1p' <<<"$metadata")
 CLIENT_AUTH=$(sed -n '2p' <<<"$metadata")
 ENVIRON=$(sed -n '3p' <<<"$metadata")
 DESC=$(sed -n '4p' <<<"$metadata")
+IS_CUSTOM=$(sed -n '5p' <<<"$metadata")
 
-# 未配置 configDir 时给个默认目录，避免 CLI 落到全局配置里
 if [[ -z "$CFG_DIR" ]]; then
   CFG_DIR="$HOME/.codebuddy-$session"
 fi
 
-# ---- 凭据：内置指向客户端文件；自定义 inline 落盘 ----
 AUTH_FILE=""
 if [[ -n "$CLIENT_AUTH" ]]; then
   AUTH_FILE="$CLIENT_AUTH"
-else
-  AUTH_FILE="$CFG_DIR/auth/inline.info"
-  mkdir -p "$(dirname "$AUTH_FILE")"
-  if [[ ! -f "$AUTH_FILE" ]]; then
-    no_cred_msg=$(mn no_inline_cred "$session")
-    wrote_msg=$(mn wrote_inline "$session" "$AUTH_FILE")
-    # 注意：set -e 下不能写成 `rc=$?`（此时 rc 未定义，读到空值会立刻退出），
-    # 必须放在 if 条件里，靠 `||` 豁免 errexit。
-    if node -e '
-const fs=require("fs");
-const [file,name,out,noCred,okmsg]=process.argv.slice(1);
-const c=JSON.parse(fs.readFileSync(file,"utf8"));
-const cred=(c.sessions||{})[name]?.credentials;
-if(!cred){console.error(noCred);process.exit(2);}
-fs.writeFileSync(out, JSON.stringify(cred,null,2)+"\n", {mode:0o600});
-console.log(okmsg);' "$SESSIONS_FILE" "$session" "$AUTH_FILE" "$no_cred_msg" "$wrote_msg" >&2; then
-      rc=0
-    else
-      rc=$?
-    fi
-    if [[ $rc -eq 2 ]]; then :  # 空凭据占位，继续启动让用户 /login
-    elif [[ $rc -ne 0 ]]; then exit 1
-    fi
+  if [[ "$IS_CUSTOM" == "1" ]]; then
+    mkdir -p "$(dirname "$AUTH_FILE")"
   fi
 fi
 
 [[ -n "$DESC" ]] && echo "[codebuddy-mas] session=${session} (${DESC})" >&2
 
-# ---- 导出隔离变量 ----
 mkdir -p "$CFG_DIR"
 export CODEBUDDY_CONFIG_DIR="$CFG_DIR"
 [[ -n "$AUTH_FILE" ]] && export CODEBUDDY_AUTH_FILE_PATH="$AUTH_FILE"

@@ -20,8 +20,8 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 - **No default session**: running without `-s` errors out and lists available sessions
 - **Zero setup**: the session config file and its directories are created automatically when missing — no manual `mkdir`/`cp`
 - **Built-in editions**: `ai` (international) and `cn` (China) work out of the box, reusing credentials already on this machine
-- **Custom sessions**: one interactive command adds an account; credentials can be inlined, read from a file, or left empty until `/login`
-- **Credential capture**: `sync` writes the latest CLI-on-disk credentials back into `sessions.json`
+- **Custom sessions**: one interactive command adds an account; each session keeps its config and credentials in its own `~/.codebuddy-mas/sessions/<name>/` directory
+- **One format**: built-in and custom sessions both reference paths via `configDir` + `clientAuthFile`; `sessions.json` holds no plaintext credentials
 - **Full pass-through**: everything except `-s/--session` and the subcommands is forwarded verbatim to `codebuddy`
 - **Bilingual output**: help, prompts and errors in Chinese or English, switched and persisted with the `language` subcommand (Chinese by default)
 - **Single file**: one Bash script, nothing to compile, with Node.js as the only runtime dependency (JSON handling)
@@ -55,14 +55,14 @@ codebuddy-mas language            # no argument: pick interactively
 codebuddy-mas -s ai -p "summarize this project"   # one-shot question
 codebuddy-mas -s cn                     # interactive session
 codebuddy-mas add                       # add a custom account
-codebuddy-mas sync -s work1             # capture credentials after /login
+codebuddy-mas remove -s work1           # remove a custom account (with its directory)
 ```
 
 ## Session configuration
 
-All configuration lives under `~/.codebuddy-mas/` (override with `CODEBUDDY_MAS_HOME`): every session is kept in `sessions.json`, and other settings (currently the output language) in `settings.json`.
+All configuration lives under `~/.codebuddy-mas/` (override with `CODEBUDDY_MAS_HOME`): every session is kept in `sessions.json`, other settings (currently the output language) in `settings.json`, and each custom session's config and credentials in its own `sessions/<name>/` subdirectory.
 
-`~/.codebuddy-mas/sessions.json` needs **no manual setup**: on first run, if the file or its parent directory is missing, it is generated with the built-in `ai`/`cn` sessions preloaded (mode `600`); each session's `configDir` and `<configDir>/auth` are created on demand. Config from the legacy `~/.config/codebuddy` location is migrated automatically on first run. The schema is:
+`~/.codebuddy-mas/sessions.json` needs **no manual setup**: on first run, if the file or its parent directory is missing, it is generated with the built-in `ai`/`cn` sessions preloaded (mode `600`); each session's `configDir` and credential directory are created on demand. The schema is:
 
 ```json
 {
@@ -75,16 +75,17 @@ All configuration lives under `~/.codebuddy-mas/` (override with `CODEBUDDY_MAS_
     },
     "work1": {
       "description": "Second international account",
-      "configDir": "~/.codebuddy-work1",
-      "internetEnvironment": "external",
-      "credentials": { "auth": { "accessToken": "..." } }
+      "configDir": "~/.codebuddy-mas/sessions/work1",
+      "clientAuthFile": "~/.codebuddy-mas/sessions/work1/auth/inline.info",
+      "internetEnvironment": "external"
     }
   }
 }
 ```
 
-- A session with `clientAuthFile` is a **built-in session** (references a local client credential file, cannot be removed)
-- A session without it is a **custom session**, with credentials inlined under `credentials`; when `null`, run `/login` first and then `sync`
+- Built-in and custom sessions share **one format**, both referencing paths via `configDir` + `clientAuthFile`
+- Built-in sessions (`ai`/`cn`) point `clientAuthFile` at the local client credentials and cannot be removed
+- Custom sessions are created by `add`; their config directory is `~/.codebuddy-mas/sessions/<name>` and credentials live only there (`auth/inline.info`, mode `600`), so `sessions.json` holds no plaintext
 
 ## More
 
@@ -100,7 +101,7 @@ The `language` subcommand saves the choice to the `language` field of `~/.codebu
 
 ## Security note
 
-`~/.codebuddy-mas/sessions.json` holds **plaintext credentials** for custom sessions. Set mode `600` on it and never commit it (the repo's `.gitignore` already ignores that filename).
+`~/.codebuddy-mas/sessions.json` and the credential files under `~/.codebuddy-mas/sessions/` are sensitive. Keep them at mode `600` and never commit them (the repo's `.gitignore` already ignores `sessions.json`).
 
 ## License
 

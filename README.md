@@ -20,8 +20,8 @@ codebuddy-mas -s work1                    # 自己添加的第三个账号
 - **零默认会话**：不指定 `-s` 直接报错并列出可用会话，杜绝误用账号
 - **零配置启动**：会话配置文件与配置目录缺失时自动创建，无需手动 `mkdir`/`cp`
 - **内置双版本**：开箱即用的 `ai`（国际版）与 `cn`（国内版），复用本机客户端已登录的凭据
-- **自定义会话**：一条交互式命令新增账号，凭据可内联、可引用文件、也可留空后走 `/login`
-- **凭据回收**：`sync` 把 CLI 落盘的最新凭据写回 `sessions.json`
+- **自定义会话**：一条交互式命令新增账号，每个会话在 `~/.codebuddy-mas/sessions/<name>/` 下独立存放配置与凭据
+- **格式统一**：内置与自定义会话都用 `configDir` + `clientAuthFile` 引用路径，`sessions.json` 不保存明文凭据
 - **参数全透传**：除 `-s/--session` 与子命令外的所有参数原样交给 `codebuddy`
 - **双语输出**：帮助、提示与错误信息支持中英文，用 `language` 子命令切换并持久化，默认中文
 - **单文件实现**：一个 Bash 脚本，无编译，仅依赖 Node.js 读写 JSON
@@ -51,15 +51,15 @@ export CODEBUDDY_PKG_DIR="$(npm root -g)/@tencent-ai/codebuddy-code"
 codebuddy-mas -s ai -p "总结这个项目"    # 一次性提问
 codebuddy-mas -s cn                     # 交互式界面
 codebuddy-mas add                       # 新增自定义账号
-codebuddy-mas sync -s work1             # 回收 /login 后的凭据
+codebuddy-mas remove -s work1           # 删除自定义账号（含会话目录）
 codebuddy-mas language en               # 切换到英文输出（默认中文）
 ```
 
 ## 会话配置
 
-所有配置统一放在 `~/.codebuddy-mas/`（可用 `CODEBUDDY_MAS_HOME` 覆盖）：会话全部保存在 `sessions.json`，其它设置（当前为输出语言）保存在 `settings.json`。
+所有配置统一放在 `~/.codebuddy-mas/`（可用 `CODEBUDDY_MAS_HOME` 覆盖）：会话全部保存在 `sessions.json`，其它设置（当前为输出语言）保存在 `settings.json`，自定义会话的配置与凭据放在 `sessions/<name>/` 子目录中。
 
-`~/.codebuddy-mas/sessions.json` **无需手动创建**：首次运行时若文件或其父目录不存在，会自动生成并预置内置会话 `ai`/`cn`（权限 `600`）；各会话的 `configDir` 与 `<configDir>/auth` 也按需创建。旧位置 `~/.config/codebuddy` 下的配置会在首次运行时自动迁移。文件结构如下：
+`~/.codebuddy-mas/sessions.json` **无需手动创建**：首次运行时若文件或其父目录不存在，会自动生成并预置内置会话 `ai`/`cn`（权限 `600`）；各会话的 `configDir` 与凭据目录也按需创建。文件结构如下：
 
 ```json
 {
@@ -72,16 +72,17 @@ codebuddy-mas language en               # 切换到英文输出（默认中文�
     },
     "work1": {
       "description": "第二个国际版账号",
-      "configDir": "~/.codebuddy-work1",
-      "internetEnvironment": "external",
-      "credentials": { "auth": { "accessToken": "..." } }
+      "configDir": "~/.codebuddy-mas/sessions/work1",
+      "clientAuthFile": "~/.codebuddy-mas/sessions/work1/auth/inline.info",
+      "internetEnvironment": "external"
     }
   }
 }
 ```
 
-- `clientAuthFile` 存在即为**内置会话**（引用本机客户端凭据，不可删除）
-- 无 `clientAuthFile` 的是**自定义会话**，凭据内联在 `credentials`；为 `null` 时先 `/login` 再 `sync`
+- 内置与自定义会话**格式一致**，都通过 `configDir` + `clientAuthFile` 引用路径
+- 内置会话（`ai`/`cn`）的 `clientAuthFile` 指向本机客户端凭据，不可删除
+- 自定义会话由 `add` 创建，配置目录为 `~/.codebuddy-mas/sessions/<name>`，凭据只存在该目录中（`auth/inline.info`，权限 `600`），`sessions.json` 不含明文
 
 ## 更多
 
@@ -97,7 +98,7 @@ codebuddy-mas language       # 不带参数时交互式选择语言
 
 ## 安全提示
 
-`~/.codebuddy-mas/sessions.json` 内含自定义会话的**明文凭据**。请设 `600` 权限，且不要提交到 Git（仓库 `.gitignore` 已忽略该文件名）。
+`~/.codebuddy-mas/sessions.json` 与 `~/.codebuddy-mas/sessions/` 下的凭据文件均为敏感内容。请保持 `600` 权限，且不要提交到 Git（仓库 `.gitignore` 已忽略 `sessions.json`）。
 
 ## 许可证
 
