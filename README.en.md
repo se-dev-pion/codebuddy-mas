@@ -25,37 +25,35 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 - **Bilingual output**: help, prompts and errors in Chinese or English, switched with `-l/--language` (Chinese by default)
 - **Single file**: one Bash script, nothing to compile, with Node.js as the only runtime dependency (JSON handling)
 
-## Installation
+## Quick start
+
+For installing, signing in to and configuring the CodeBuddy CLI itself, see the official docs: [Quick start](https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/quickstart.md) · [Full documentation](https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/README.md).
 
 ```bash
-# 1. Install the CodeBuddy CLI
-npm install -g @tencent-ai/codebuddy-code
-
-# 2. Put the script on your PATH
+# 1. Put the wrapper on your PATH
 chmod +x codebuddy-mas
 ln -s "$PWD/codebuddy-mas" /usr/local/bin/codebuddy-mas
 
-# 3. Prepare the session config (schema below)
+# 2. Prepare the session config (schema below)
 mkdir -p ~/.config/codebuddy
 cp sessions.json ~/.config/codebuddy/sessions.json   # if a template ships in the repo
 chmod 600 ~/.config/codebuddy/sessions.json
 
-# 4. If your CodeBuddy package path differs from the default, set it
+# 3. If your CodeBuddy package path differs from the default, set it
 export CODEBUDDY_PKG_DIR="$(npm root -g)/@tencent-ai/codebuddy-code"
 
-# 5. Verify
+# 4. Verify
 codebuddy-mas sessions
-```
 
-## Quick start
+# 5. Switch output to English (Chinese is the default)
+codebuddy-mas -l en help                # per invocation
+alias codebuddy-mas='codebuddy-mas -l en'   # or add this to ~/.zshrc / ~/.bashrc to make it permanent
 
-```bash
-codebuddy-mas sessions                  # list sessions
+# 6. Daily use
 codebuddy-mas -s ai -p "summarize this project"   # one-shot question
 codebuddy-mas -s cn                     # interactive session
 codebuddy-mas add                       # add a custom account
 codebuddy-mas sync -s work1             # capture credentials after /login
-codebuddy-mas -l en help                # English help (Chinese is the default)
 ```
 
 ## Session configuration

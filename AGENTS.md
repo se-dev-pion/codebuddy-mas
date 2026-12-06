@@ -22,7 +22,9 @@
 
 ## 文档分层原则
 
-README 只放「是什么 + 怎么开始」：功能特性概要、安装、快速开始、会话配置骨架、安全提示。**详细说明一律下沉到 `codebuddy-mas help`**（脚本内的 `full_help()`），包括会话字段含义、子命令细节、凭据来源、环境变量、参数透传规则与退出码。
+README 只放「是什么 + 怎么开始」：功能特性概要、快速开始（含包装器自身的安装步骤）、会话配置骨架、安全提示。**详细说明一律下沉到 `codebuddy-mas help`**（脚本内的 `full_help()`），包括会话字段含义、子命令细节、凭据来源、环境变量、参数透传规则与退出码。
+
+CodeBuddy CLI 本体（`@tencent-ai/codebuddy-code`）的安装、登录与配置**不要写进 README**，只贴官方文档链接：快速入门 `https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/quickstart.md`，完整文档 `https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/README.md`。
 
 因此新增或修改细节时：
 

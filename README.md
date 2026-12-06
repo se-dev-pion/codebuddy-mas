@@ -25,32 +25,27 @@ codebuddy-mas -s work1                    # 自己添加的第三个账号
 - **双语输出**：帮助、提示与错误信息支持中英文，`-l/--language` 切换，默认中文
 - **单文件实现**：一个 Bash 脚本，无编译，仅依赖 Node.js 读写 JSON
 
-## 安装
+## 快速开始
+
+CodeBuddy CLI 本体的安装、登录与配置请参考官方文档：[快速入门](https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/quickstart.md) · [完整文档](https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/README.md)。
 
 ```bash
-# 1. 安装 CodeBuddy CLI
-npm install -g @tencent-ai/codebuddy-code
-
-# 2. 把脚本放到 PATH
+# 1. 把包装器放到 PATH
 chmod +x codebuddy-mas
 ln -s "$PWD/codebuddy-mas" /usr/local/bin/codebuddy-mas
 
-# 3. 准备会话配置（结构见下）
+# 2. 准备会话配置（结构见下）
 mkdir -p ~/.config/codebuddy
 cp sessions.json ~/.config/codebuddy/sessions.json   # 若仓库内有模板
 chmod 600 ~/.config/codebuddy/sessions.json
 
-# 4. 若 CodeBuddy 包路径与默认值不同，设置它
+# 3. 若 CodeBuddy 包路径与默认值不同，设置它
 export CODEBUDDY_PKG_DIR="$(npm root -g)/@tencent-ai/codebuddy-code"
 
-# 5. 验证
+# 4. 验证
 codebuddy-mas sessions
-```
 
-## 快速开始
-
-```bash
-codebuddy-mas sessions                  # 列出会话
+# 5. 日常使用
 codebuddy-mas -s ai -p "总结这个项目"    # 一次性提问
 codebuddy-mas -s cn                     # 交互式界面
 codebuddy-mas add                       # 新增自定义账号
