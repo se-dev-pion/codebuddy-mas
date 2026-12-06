@@ -30,6 +30,7 @@ usage() {
   -s, --session <name>   必填。选择会话（sessions.json 中定义），无默认会话
   其余参数原样透传给 codebuddy CLI
 子命令:
+  codebuddy-mas help               显示完整帮助
   codebuddy-mas sessions           列出会话
   codebuddy-mas add                交互式添加自定义会话
   codebuddy-mas remove -s <name>   删除自定义会话
@@ -39,6 +40,70 @@ usage() {
   codebuddy-mas -s cn              # 国内版（www.codebuddy.cn）
   codebuddy-mas -s work1 -p hi     # 自定义会话
 USAGE
+}
+
+full_help() {
+  cat <<HELP
+codebuddy-mas — CodeBuddy CLI 多账号会话包装器
+
+用法:
+  codebuddy-mas -s <name> [codebuddy 参数...]
+
+必填:
+  -s, --session <name>   选择会话，无默认会话；必须位于其他位置参数之前
+
+子命令:
+  help                             显示本帮助
+  sessions                         列出所有会话
+  add [-s <name>]                  交互式添加自定义会话
+  remove -s <name>                 删除自定义会话（内置会话不可删）
+  sync -s <name>                   把 CLI 落盘的最新凭据回收进 sessions.json
+
+会话配置:
+  文件: ~/.config/codebuddy/sessions.json（可用 CODEBUDDY_SESSIONS_FILE 覆盖）
+  字段:
+    description           会话说明，列表与启动时显示
+    configDir             独立配置目录，支持 ~ 展开；自定义会话建议 ~/.codebuddy-<name>
+    clientAuthFile        内置会话专用，指向本机客户端凭据文件；存在该字段即为内置
+    internetEnvironment   路由环境：external（国际版）| internal（国内版）
+    credentials           自定义会话凭据；null 表示尚未登录，走 /login 后 sync 回收
+
+  内置会话:
+    ai   国际版（www.codebuddy.ai），复用本机客户端凭据
+    cn   国内版（www.codebuddy.cn），复用本机客户端凭据
+  自定义会话:
+    凭据内联在 credentials，首次使用落盘到 <configDir>/auth/inline.info（权限 600）
+
+凭据来源（add 时选择）:
+  1) 粘贴凭据 JSON（结尾单独一行输入 END）
+  2) 读取本机凭据文件（加密凭据 \$wbEncrypted 不支持，CLI 解不开）
+  3) 留空占位 → 进入 CLI 执行 /login → codebuddy-mas sync -s <name>
+
+环境变量:
+  CODEBUDDY_PKG_DIR                CodeBuddy 包目录
+                                   （默认 ~/.nvm/versions/node/v24.21.0/lib/node_modules/@tencent-ai/codebuddy-code）
+  CODEBUDDY_SESSIONS_FILE          会话配置文件路径（默认 ~/.config/codebuddy/sessions.json）
+  CODEBUDDY_CONFIG_DIR             由脚本导出给 CLI：当前会话配置目录
+  CODEBUDDY_AUTH_FILE_PATH         由脚本导出给 CLI：当前会话凭据文件
+  CODEBUDDY_INTERNET_ENVIRONMENT   由脚本导出给 CLI：external / internal
+
+参数透传:
+  只有出现在位置参数之前的第一个 -s/--session 会被识别为会话选择，
+  之后的 -s 等参数一律原样传给 codebuddy。
+
+示例:
+  codebuddy-mas -s ai -p "解释这个仓库"
+  codebuddy-mas -s cn
+  codebuddy-mas -s cn -c
+  codebuddy-mas add -s work1
+  codebuddy-mas -s work1 --model gpt-5.5 -p hi
+  codebuddy-mas sync -s work1
+
+退出码:
+  0     正常，或 codebuddy CLI 自身的退出码
+  1     配置 / 凭据错误
+  2     用法错误（缺少或非法 -s）
+HELP
 }
 
 list_sessions() {
@@ -52,8 +117,12 @@ for(const [n,v] of Object.entries(c.sessions||{}))
 
 # ---- 子命令分发 ----
 subcmd=""
-if [[ $# -gt 0 && ( "$1" == "sessions" || "$1" == "add" || "$1" == "remove" || "$1" == "sync" ) ]]; then
+if [[ $# -gt 0 && ( "$1" == "help" || "$1" == "-h" || "$1" == "--help" || "$1" == "sessions" || "$1" == "add" || "$1" == "remove" || "$1" == "sync" ) ]]; then
   subcmd="$1"; shift
+fi
+
+if [[ "$subcmd" == "help" || "$subcmd" == "-h" || "$subcmd" == "--help" ]]; then
+  full_help; exit 0
 fi
 
 if [[ "$subcmd" == "sessions" ]]; then

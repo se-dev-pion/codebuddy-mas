@@ -13,12 +13,22 @@
 | 路径 | 说明 |
 | --- | --- |
 | `codebuddy-mas` | 全部实现，单文件 Bash 脚本，可执行 |
-| `README.md` | 中文文档（主文档） |
+| `README.md` | 中文文档（主文档），只保留功能概要与最小使用指南 |
 | `README.en.md` | 英文文档，内容须与中文版逐节对应 |
 | `sessions.json` | 会话配置模板。**已被 `.gitignore` 忽略**，不要提交真实凭据 |
 | `LICENSE` | MIT |
 
 运行时用户配置位于 `~/.config/codebuddy/sessions.json`，可用 `CODEBUDDY_SESSIONS_FILE` 覆盖；各会话的独立配置目录位于 `~/.codebuddy-<name>`。
+
+## 文档分层原则
+
+README 只放「是什么 + 怎么开始」：功能特性概要、安装、快速开始、会话配置骨架、安全提示。**详细说明一律下沉到 `codebuddy-mas help`**（脚本内的 `full_help()`），包括会话字段含义、子命令细节、凭据来源、环境变量、参数透传规则与退出码。
+
+因此新增或修改细节时：
+
+1. 先更新 `full_help()`；
+2. README 仅在「概要或最小指南确实变化」时才改，不要重新长成大文档；
+3. 两份 README 同步，保持章节对应。
 
 ## 常用命令
 
@@ -27,11 +37,11 @@
 /bin/bash -n codebuddy-mas
 bash -n codebuddy-mas
 
+# 查看完整帮助（改细节后必须核对输出）
+./codebuddy-mas help
+
 # 列出会话（需要已存在的 sessions.json）
 ./codebuddy-mas sessions
-
-# 查看帮助 / 无参数时的行为
-./codebuddy-mas
 ```
 
 仓库没有测试框架，验证靠「假 CLI + 临时配置」手动跑通（见下）。
@@ -83,6 +93,7 @@ rm -rf "$TMP"
 提交前至少确认：
 
 - [ ] `/bin/bash -n codebuddy-mas` 通过
+- [ ] `./codebuddy-mas help` 正常输出且退出码为 `0`
 - [ ] `./codebuddy-mas sessions` 正常列出会话
 - [ ] 无 `-s` 时打印用法、列出会话、退出码为 `2`
 - [ ] 内联凭据会话能落盘并启动 CLI，文件权限为 `600`
@@ -95,6 +106,7 @@ rm -rf "$TMP"
 - 中文文档为主（`README.md`），英文为对照（`README.en.md`）。
 - 修改任一文档时，同步更新另一份，保持章节结构一一对应。
 - 文档中的命令、字段名、退出码必须与脚本实际行为一致；不要凭记忆写。
+- README 保持精简（功能概要 + 最小使用指南）；细节写入 `full_help()`，见[文档分层原则](#文档分层原则)。
 - 涉及凭据的示例一律使用占位值，禁止写入真实 token。
 
 ## Git 提交约定
