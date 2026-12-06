@@ -60,7 +60,9 @@ codebuddy-mas sync -s work1             # capture credentials after /login
 
 ## Session configuration
 
-`~/.config/codebuddy/sessions.json` needs **no manual setup**: on first run, if the file or its parent directory is missing, it is generated with the built-in `ai`/`cn` sessions preloaded (mode `600`); each session's `configDir` and `<configDir>/auth` are created on demand. The schema is:
+All configuration lives under `~/.codebuddy-mas/` (override with `CODEBUDDY_MAS_HOME`): every session is kept in `sessions.json`, and other settings (currently the output language) in `settings.json`.
+
+`~/.codebuddy-mas/sessions.json` needs **no manual setup**: on first run, if the file or its parent directory is missing, it is generated with the built-in `ai`/`cn` sessions preloaded (mode `600`); each session's `configDir` and `<configDir>/auth` are created on demand. Config from the legacy `~/.config/codebuddy` location is migrated automatically on first run. The schema is:
 
 ```json
 {
@@ -94,11 +96,11 @@ codebuddy-mas language en    # switch to English for all later commands
 codebuddy-mas language       # interactive picker when no argument is given
 ```
 
-The `language` subcommand saves the choice to `~/.config/codebuddy/language` (override with `CODEBUDDY_LANGUAGE_FILE`), and later commands reuse it. It is only recognized as a subcommand in the first position; anywhere else it is forwarded to CodeBuddy like any other argument.
+The `language` subcommand saves the choice to the `language` field of `~/.codebuddy-mas/settings.json` (override with `CODEBUDDY_SETTINGS_FILE`), and later commands reuse it. It is only recognized as a subcommand in the first position; anywhere else it is forwarded to CodeBuddy like any other argument.
 
 ## Security note
 
-`sessions.json` holds **plaintext credentials** for custom sessions. Set `chmod 600` on it and never commit it (the repo's `.gitignore` already ignores that filename).
+`~/.codebuddy-mas/sessions.json` holds **plaintext credentials** for custom sessions. Set mode `600` on it and never commit it (the repo's `.gitignore` already ignores that filename).
 
 ## License
 

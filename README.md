@@ -57,7 +57,9 @@ codebuddy-mas language en               # 切换到英文输出（默认中文�
 
 ## 会话配置
 
-`~/.config/codebuddy/sessions.json` **无需手动创建**：首次运行时若文件或其父目录不存在，会自动生成并预置内置会话 `ai`/`cn`（权限 `600`）；各会话的 `configDir` 与 `<configDir>/auth` 也按需创建。文件结构如下：
+所有配置统一放在 `~/.codebuddy-mas/`（可用 `CODEBUDDY_MAS_HOME` 覆盖）：会话全部保存在 `sessions.json`，其它设置（当前为输出语言）保存在 `settings.json`。
+
+`~/.codebuddy-mas/sessions.json` **无需手动创建**：首次运行时若文件或其父目录不存在，会自动生成并预置内置会话 `ai`/`cn`（权限 `600`）；各会话的 `configDir` 与 `<configDir>/auth` 也按需创建。旧位置 `~/.config/codebuddy` 下的配置会在首次运行时自动迁移。文件结构如下：
 
 ```json
 {
@@ -91,11 +93,11 @@ codebuddy-mas language en    # 切换到英文，之后所有命令都用英文
 codebuddy-mas language       # 不带参数时交互式选择语言
 ```
 
-`language` 子命令把选择保存到 `~/.config/codebuddy/language`（可用 `CODEBUDDY_LANGUAGE_FILE` 覆盖），之后的命令沿用该设置。它只在作为第一个参数时被识别为子命令，出现在其他位置会照常透传给 CodeBuddy。
+`language` 子命令把选择保存到 `~/.codebuddy-mas/settings.json` 的 `language` 字段（可用 `CODEBUDDY_SETTINGS_FILE` 覆盖），之后的命令沿用该设置。它只在作为第一个参数时被识别为子命令，出现在其他位置会照常透传给 CodeBuddy。
 
 ## 安全提示
 
-`sessions.json` 内含自定义会话的**明文凭据**。请设 `chmod 600`，且不要提交到 Git（仓库 `.gitignore` 已忽略该文件名）。
+`~/.codebuddy-mas/sessions.json` 内含自定义会话的**明文凭据**。请设 `600` 权限，且不要提交到 Git（仓库 `.gitignore` 已忽略该文件名）。
 
 ## 许可证
 

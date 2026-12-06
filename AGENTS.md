@@ -18,7 +18,7 @@
 | `sessions.json` | 会话配置模板。**已被 `.gitignore` 忽略**，不要提交真实凭据 |
 | `LICENSE` | MIT |
 
-运行时用户配置位于 `~/.config/codebuddy/sessions.json`，可用 `CODEBUDDY_SESSIONS_FILE` 覆盖；各会话的独立配置目录位于 `~/.codebuddy-<name>`。**配置文件或其父目录缺失时由脚本自动创建**（`ensure_sessions_file()`，预置内置 `ai`/`cn`，权限 `600`），不要改回「报错退出」，也不要让 README 要求用户手动 `mkdir`/`cp`。输出语言的持久化设置位于 `~/.config/codebuddy/language`（可用 `CODEBUDDY_LANGUAGE_FILE` 覆盖），由 `language` 子命令写入。
+运行时用户配置统一位于 `~/.codebuddy-mas/`（可用 `CODEBUDDY_MAS_HOME` 覆盖）：所有会话（含内置与自定义）保存在该目录下的 `sessions.json`（可用 `CODEBUDDY_SESSIONS_FILE` 覆盖），其它设置（当前为输出语言）保存在 `settings.json`（可用 `CODEBUDDY_SETTINGS_FILE` 覆盖）；各会话的独立配置目录仍位于 `~/.codebuddy-<name>`。**配置文件或其父目录缺失时由脚本自动创建**（`ensure_sessions_file()`，预置内置 `ai`/`cn`，权限 `600`），不要改回「报错退出」，也不要让 README 要求用户手动 `mkdir`/`cp`。旧的 `~/.config/codebuddy` 配置（`sessions.json` 与 `language`）在 `CODEBUDDY_MAS_HOME` 未设置时由 `migrate_legacy_config()` 一次性迁移，仅在目标文件不存在时生效。
 
 ## 文档分层原则
 
@@ -41,7 +41,7 @@ bash -n codebuddy-mas
 
 # 查看完整帮助（改细节后必须核对输出）
 ./codebuddy-mas help
-./codebuddy-mas language en   # 切换为英文输出（会持久化到 ~/.config/codebuddy/language）
+./codebuddy-mas language en   # 切换为英文输出（会持久化到 ~/.codebuddy-mas/settings.json）
 
 # 列出会话（sessions.json 缺失时会自动创建）
 ./codebuddy-mas sessions
@@ -63,7 +63,7 @@ bash -n codebuddy-mas
 
 3. **参数解析顺序有语义。** 只有出现在任何位置参数之前的**第一个** `-s/--session` 才会被识别为会话选择，其余一律透传给 CLI。改动解析循环时保持这个行为，并同步更新 README 的「参数透传规则」。
 
-   `language` 子命令与它不同：它不是全局选项，只在 `language` 作为**第一个位置参数**时被识别为子命令（`language [zh|en]`），不带参数时交互式选择；选择会写入 `~/.config/codebuddy/language`（可用 `CODEBUDDY_LANGUAGE_FILE` 覆盖），脚本启动时读取，默认中文。不要重新加回 `-l/--language` 全局选项。
+   `language` 子命令与它不同：它不是全局选项，只在 `language` 作为**第一个位置参数**时被识别为子命令（`language [zh|en]`），不带参数时交互式选择；选择会写入 `~/.codebuddy-mas/settings.json` 的 `language` 字段（可用 `CODEBUDDY_SETTINGS_FILE` 覆盖），脚本启动时读取，默认中文。不要重新加回 `-l/--language` 全局选项。
 
 4. **凭据落盘权限固定为 `600`**（`<configDir>/auth/inline.info`）。不要放宽。
 
@@ -86,7 +86,7 @@ bash -n codebuddy-mas
 
 ## 验证方式
 
-不要用真实的 `~/.config/codebuddy/sessions.json` 或真实账号做测试。用环境变量隔离，并把 `CODEBUDDY_PKG_DIR` 指向一个假的 CLI：
+不要用真实的 `~/.codebuddy-mas/sessions.json`、`~/.config/codebuddy/` 或真实账号做测试。用临时 `HOME` 与 `CODEBUDDY_MAS_HOME` 隔离，并把 `CODEBUDDY_PKG_DIR` 指向一个假的 CLI：
 
 ```bash
 TMP=$(mktemp -d)
@@ -100,9 +100,15 @@ node -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify(
   empty:{description:"空",configDir:process.argv[2]+"/.cb-empty",credentials:null}
 }}))' "$TMP/s.json" "$TMP/home"
 
-CODEBUDDY_PKG_DIR="$TMP/pkg" CODEBUDDY_SESSIONS_FILE="$TMP/s.json" ./codebuddy-mas -s inline
-CODEBUDDY_PKG_DIR="$TMP/pkg" CODEBUDDY_SESSIONS_FILE="$TMP/s.json" ./codebuddy-mas -s empty   # 应继续启动 CLI
-CODEBUDDY_PKG_DIR="$TMP/pkg" CODEBUDDY_SESSIONS_FILE="$TMP/s.json" ./codebuddy-mas -s inline -p hi -s empty  # 第二个 -s 应透传
+export HOME="$TMP/home" CODEBUDDY_PKG_DIR="$TMP/pkg" CODEBUDDY_SESSIONS_FILE="$TMP/s.json"
+./codebuddy-mas -s inline
+./codebuddy-mas -s empty   # 应继续启动 CLI
+./codebuddy-mas -s inline -p hi -s empty  # 第二个 -s 应透传
+
+# 配置目录与语言持久化（不指定 CODEBUDDY_SESSIONS_FILE 时走 ~/.codebuddy-mas）
+unset CODEBUDDY_SESSIONS_FILE
+./codebuddy-mas sessions          # 自动创建 ~/.codebuddy-mas/sessions.json
+./codebuddy-mas language en       # 写入 ~/.codebuddy-mas/settings.json
 rm -rf "$TMP"
 ```
 
@@ -116,11 +122,13 @@ rm -rf "$TMP"
 - [ ] 空凭据会话能继续启动 CLI（不退出）
 - [ ] `sync` 能把 `inline.info` 回收进 `sessions.json`
 - [ ] 内置会话 `remove` 被拒绝
-- [ ] `./codebuddy-mas language en` 之后 `help`/`sessions` 输出全英文，设置写入 `~/.config/codebuddy/language`
+- [ ] `./codebuddy-mas language en` 之后 `help`/`sessions` 输出全英文，设置写入 `~/.codebuddy-mas/settings.json`
 - [ ] `./codebuddy-mas language zh` 切回中文；不带参数的 `language` 可交互选择
 - [ ] `./codebuddy-mas language xx` 报「不支持的语言」且退出码为 `2`
 - [ ] `language` 子命令不传给假 CLI（`-s inline language en` 中的 `language` 属于透传参数）
 - [ ] 指向不存在的 `CODEBUDDY_SESSIONS_FILE` 时自动创建（含 `ai`/`cn`，权限 `600`），已存在的文件不被改动
+- [ ] 未指定任何环境变量时，`~/.codebuddy-mas/sessions.json`（权限 `600`）与 `settings.json`（权限 `600`）在需要时自动创建
+- [ ] 预置旧版 `~/.config/codebuddy/sessions.json` 与 `language` 时，首次运行迁移到 `~/.codebuddy-mas/`；设置 `CODEBUDDY_MAS_HOME` 时不迁移
 - [ ] 会话未配置 `configDir` 时回退到 `~/.codebuddy-<name>`，且目录自动创建
 
 ## 文档约定

@@ -7,7 +7,7 @@
 #
 #   codebuddy-mas -s ai -p hi        # 内置：国际版（www.codebuddy.ai）
 #   codebuddy-mas -s cn -p hi        # 内置：国内版（www.codebuddy.cn）
-#   codebuddy-mas -s myacct ...      # 自定义会话（sessions.json 中配置）
+#   codebuddy-mas -s myacct ...      # 自定义会话（~/.codebuddy-mas/sessions.json 中配置）
 #   codebuddy-mas sessions           # 列出会话
 #   codebuddy-mas add                # 交互式添加自定义会话（凭据内联 sessions.json）
 #   codebuddy-mas remove -s myacct   # 删除自定义会话
@@ -26,17 +26,54 @@
 set -euo pipefail
 
 PKG_DIR="${CODEBUDDY_PKG_DIR:-$HOME/.nvm/versions/node/v24.21.0/lib/node_modules/@tencent-ai/codebuddy-code}"
-SESSIONS_FILE="${CODEBUDDY_SESSIONS_FILE:-$HOME/.config/codebuddy/sessions.json}"
 
-# 输出语言：zh（默认）| en，用 language 子命令切换并持久化
+# 配置统一放在 ~/.codebuddy-mas：sessions.json 存所有会话，settings.json 存其它设置
+# All config lives in ~/.codebuddy-mas: sessions.json for sessions, settings.json for the rest
+MAS_DIR="${CODEBUDDY_MAS_HOME:-$HOME/.codebuddy-mas}"
+SESSIONS_FILE="${CODEBUDDY_SESSIONS_FILE:-$MAS_DIR/sessions.json}"
+SETTINGS_FILE="${CODEBUDDY_SETTINGS_FILE:-$MAS_DIR/settings.json}"
+
+# 一次性迁移旧位置（~/.config/codebuddy）的会话与语言设置；仅在使用默认目录时执行。
+# One-time migration of the legacy ~/.config/codebuddy location (default dir only).
+MIGRATED_CONFIG=""
+migrate_legacy_config() {
+  [[ -z "${CODEBUDDY_MAS_HOME:-}" ]] || return 0
+  local legacy_dir="$HOME/.config/codebuddy"
+  if [[ ! -f "$SESSIONS_FILE" && -z "${CODEBUDDY_SESSIONS_FILE:-}" && -f "$legacy_dir/sessions.json" ]]; then
+    if mkdir -p "$MAS_DIR" 2>/dev/null && cp "$legacy_dir/sessions.json" "$SESSIONS_FILE" 2>/dev/null; then
+      chmod 600 "$SESSIONS_FILE" 2>/dev/null || true
+      MIGRATED_CONFIG="$SESSIONS_FILE"
+    fi
+  fi
+  if [[ ! -f "$SETTINGS_FILE" && -z "${CODEBUDDY_SETTINGS_FILE:-}" && -f "$legacy_dir/language" ]]; then
+    local legacy_lang
+    legacy_lang=$(tr -d '[:space:]' 2>/dev/null < "$legacy_dir/language") || legacy_lang=""
+    legacy_lang=$(printf '%s' "$legacy_lang" | tr '[:upper:]' '[:lower:]')
+    case "$legacy_lang" in
+      en|english) legacy_lang="en" ;;
+      *) legacy_lang="zh" ;;
+    esac
+    if mkdir -p "$(dirname "$SETTINGS_FILE")" 2>/dev/null; then
+      node -e '
+const fs=require("fs");
+const [file,lang]=process.argv.slice(1);
+fs.writeFileSync(file,JSON.stringify({language:lang},null,2)+"\n",{mode:0o600});
+fs.chmodSync(file,0o600);
+' "$SETTINGS_FILE" "$legacy_lang" 2>/dev/null || true
+    fi
+  fi
+  return 0
+}
+migrate_legacy_config
+
+# 输出语言：zh（默认）| en，用 language 子命令切换并持久化到 settings.json
 # Output language: zh (default) | en, switched (and persisted) with the language subcommand
 LANG_CODE="zh"
-LANG_FILE="${CODEBUDDY_LANGUAGE_FILE:-$HOME/.config/codebuddy/language}"
 
-# 启动时读取已保存的语言设置；文件缺失或内容非法时回退到中文
-# Load the saved language setting at startup; fall back to Chinese if missing/invalid
-if [[ -f "$LANG_FILE" ]]; then
-  saved_lang=$(tr -d '[:space:]' 2>/dev/null < "$LANG_FILE") || saved_lang=""
+# 启动时读取 settings.json 中保存的语言；文件缺失或内容非法时回退到中文
+# Load the saved language from settings.json; fall back to Chinese if missing/invalid
+if [[ -f "$SETTINGS_FILE" ]]; then
+  saved_lang=$(node -e 'try{const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(typeof s?.language==="string"?s.language:"")}catch(e){}' "$SETTINGS_FILE" 2>/dev/null) || saved_lang=""
   saved_lang=$(printf '%s' "$saved_lang" | tr '[:upper:]' '[:lower:]')
   case "$saved_lang" in
     en|english) LANG_CODE="en" ;;
@@ -106,6 +143,8 @@ m() {
     en:err_no_config)      printf 'Error: cannot create config file: %s\n' "$1" ;;
     zh:created_config)     printf '[codebuddy-mas] 已自动创建会话配置: %s（含内置会话 ai/cn）\n' "$1" ;;
     en:created_config)     printf '[codebuddy-mas] Auto-created session config: %s (with built-in sessions ai/cn)\n' "$1" ;;
+    zh:migrated_config)    printf '[codebuddy-mas] 已把旧配置从 ~/.config/codebuddy 迁移到: %s\n' "$1" ;;
+    en:migrated_config)    printf '[codebuddy-mas] Migrated the legacy config from ~/.config/codebuddy to: %s\n' "$1" ;;
     zh:desc_ai)            printf '国际版（www.codebuddy.ai）' ;;
     en:desc_ai)            printf 'International (www.codebuddy.ai)' ;;
     zh:desc_cn)            printf '国内版（www.codebuddy.cn）' ;;
@@ -139,6 +178,10 @@ m() {
 # 供 node 传递的消息：去掉结尾换行，避免 console.error 再补一个造成空行。
 # Messages passed to node: strip the trailing newline so console.error doesn't double it.
 mn() { m "$@" | tr -d '\n'; }
+
+# 迁移提示放在消息表定义之后，才能按最终语言输出
+# Report the migration after the message table exists, so it uses the resolved language
+[[ -n "$MIGRATED_CONFIG" ]] && m migrated_config "$MIGRATED_CONFIG" >&2
 
 usage_zh() {
   cat >&2 <<'USAGE'
@@ -206,14 +249,19 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   sync -s <name>                   把 CLI 落盘的最新凭据回收进 sessions.json
 
 输出语言:
-  默认为中文，language 子命令的选择会保存到 ~/.config/codebuddy/language
-  （可用 CODEBUDDY_LANGUAGE_FILE 覆盖），之后所有命令沿用该设置。
-  可选值: zh（中文）、en（英文）。
+  默认为中文，language 子命令的选择会保存到 ~/.codebuddy-mas/settings.json，
+  之后所有命令沿用该设置。可选值: zh（中文）、en（英文）。
+
+配置文件:
+  目录: ~/.codebuddy-mas（可用 CODEBUDDY_MAS_HOME 覆盖，其它配置也放这里）
+  sessions.json   所有会话（含内置与自定义），缺失时自动创建并预置 ai/cn
+  settings.json   其它设置（当前为 language 输出语言）
 
 会话配置:
-  文件: ~/.config/codebuddy/sessions.json（可用 CODEBUDDY_SESSIONS_FILE 覆盖）
+  文件: ~/.codebuddy-mas/sessions.json
   文件或其父目录不存在时自动创建，并预置内置会话 ai/cn（权限 600）；
   各会话的 configDir 与 <configDir>/auth 也会在需要时自动创建。
+  旧位置 ~/.config/codebuddy 的配置会在首次运行时自动迁移（仅默认目录）。
   字段:
     description           会话说明，列表与启动时显示
     configDir             独立配置目录，支持 ~ 展开；自定义会话建议 ~/.codebuddy-<name>
@@ -235,8 +283,9 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
 环境变量:
   CODEBUDDY_PKG_DIR                CodeBuddy 包目录
                                    （默认 ~/.nvm/versions/node/v24.21.0/lib/node_modules/@tencent-ai/codebuddy-code）
-  CODEBUDDY_SESSIONS_FILE          会话配置文件路径（默认 ~/.config/codebuddy/sessions.json）
-  CODEBUDDY_LANGUAGE_FILE          输出语言设置文件路径（默认 ~/.config/codebuddy/language）
+  CODEBUDDY_MAS_HOME               配置目录（默认 ~/.codebuddy-mas）
+  CODEBUDDY_SESSIONS_FILE          会话配置文件路径（默认 <配置目录>/sessions.json）
+  CODEBUDDY_SETTINGS_FILE          设置文件路径（默认 <配置目录>/settings.json）
   CODEBUDDY_CONFIG_DIR             由脚本导出给 CLI：当前会话配置目录
   CODEBUDDY_AUTH_FILE_PATH         由脚本导出给 CLI：当前会话凭据文件
   CODEBUDDY_INTERNET_ENVIRONMENT   由脚本导出给 CLI：external / internal
@@ -287,14 +336,21 @@ Subcommands:
 
 Output language:
   Chinese by default. The choice made with the language subcommand is saved to
-  ~/.config/codebuddy/language (override with CODEBUDDY_LANGUAGE_FILE) and applies
-  to all later commands. Values: zh (Chinese), en (English).
+  ~/.codebuddy-mas/settings.json and applies to all later commands.
+  Values: zh (Chinese), en (English).
+
+Config files:
+  Directory: ~/.codebuddy-mas (override with CODEBUDDY_MAS_HOME; other settings go here too)
+  sessions.json   All sessions (built-in and custom); created with ai/cn when missing
+  settings.json   Other settings (currently the language)
 
 Session config:
-  File: ~/.config/codebuddy/sessions.json (override with CODEBUDDY_SESSIONS_FILE)
+  File: ~/.codebuddy-mas/sessions.json
   If the file or its parent directory is missing, it is created automatically with
   the built-in sessions ai/cn preloaded (mode 600); each session's configDir and
   <configDir>/auth are created on demand too.
+  Config from the legacy ~/.config/codebuddy location is migrated on first run
+  (default directory only).
   Fields:
     description           Label shown in listings and at startup
     configDir             Isolated config directory; supports ~ expansion.
@@ -321,8 +377,9 @@ Credential sources (chosen during add):
 Environment variables:
   CODEBUDDY_PKG_DIR                CodeBuddy package directory
                                    (default ~/.nvm/versions/node/v24.21.0/lib/node_modules/@tencent-ai/codebuddy-code)
-  CODEBUDDY_SESSIONS_FILE          Session config file path (default ~/.config/codebuddy/sessions.json)
-  CODEBUDDY_LANGUAGE_FILE          Output language setting path (default ~/.config/codebuddy/language)
+  CODEBUDDY_MAS_HOME               Config directory (default ~/.codebuddy-mas)
+  CODEBUDDY_SESSIONS_FILE          Session config file path (default <config dir>/sessions.json)
+  CODEBUDDY_SETTINGS_FILE          Settings file path (default <config dir>/settings.json)
   CODEBUDDY_CONFIG_DIR             Exported by the script to the CLI: current session config dir
   CODEBUDDY_AUTH_FILE_PATH         Exported by the script to the CLI: current session credential file
   CODEBUDDY_INTERNET_ENVIRONMENT   Exported by the script to the CLI: external / internal
@@ -415,14 +472,24 @@ set_lang() {
   esac
 }
 
-# 把当前 LANG_CODE 写入 LANG_FILE，供后续命令沿用。
+# 把当前 LANG_CODE 合并写入 SETTINGS_FILE 的 language 字段，保留其它设置。
+# Merge the current LANG_CODE into settings.json, keeping any other settings.
 save_lang() {
-  if ! mkdir -p "$(dirname "$LANG_FILE")" 2>/dev/null; then
-    m err_lang_save "$LANG_FILE" >&2
+  if ! mkdir -p "$(dirname "$SETTINGS_FILE")" 2>/dev/null; then
+    m err_lang_save "$SETTINGS_FILE" >&2
     return 1
   fi
-  if ! printf '%s\n' "$LANG_CODE" 2>/dev/null > "$LANG_FILE"; then
-    m err_lang_save "$LANG_FILE" >&2
+  if ! node -e '
+const fs=require("fs");
+const [file,lang]=process.argv.slice(1);
+let s={};
+try{s=JSON.parse(fs.readFileSync(file,"utf8"))}catch(e){}
+if(!s||typeof s!=="object"||Array.isArray(s))s={};
+s.language=lang;
+fs.writeFileSync(file,JSON.stringify(s,null,2)+"\n",{mode:0o600});
+fs.chmodSync(file,0o600);
+' "$SETTINGS_FILE" "$LANG_CODE" 2>/dev/null; then
+    m err_lang_save "$SETTINGS_FILE" >&2
     return 1
   fi
 }
