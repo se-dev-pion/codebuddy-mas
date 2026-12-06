@@ -39,6 +39,7 @@ bash -n codebuddy-mas
 
 # 查看完整帮助（改细节后必须核对输出）
 ./codebuddy-mas help
+./codebuddy-mas -l en help    # 英文输出，改文案后两份都要核对
 
 # 列出会话（需要已存在的 sessions.json）
 ./codebuddy-mas sessions
@@ -60,6 +61,8 @@ bash -n codebuddy-mas
 
 3. **参数解析顺序有语义。** 只有出现在任何位置参数之前的**第一个** `-s/--session` 才会被识别为会话选择，其余一律透传给 CLI。改动解析循环时保持这个行为，并同步更新 README 的「参数透传规则」。
 
+   `-l/--language` 不同：它在主解析循环**之前**被全局扫描并消费（支持 `-l en`、`--language en`、`--language=en`、`-len`、`-l=EN`，大小写不敏感，`zh/cn/chinese` 与 `en/english` 均识别），可出现在任意位置，且**绝不透传**给 CLI。
+
 4. **凭据落盘权限固定为 `600`**（`<configDir>/auth/inline.info`）。不要放宽。
 
 5. **兼容 Bash 3.2**（macOS 自带）。避免使用 Bash 4+ 特性（关联数组、`${var,,}` 等）。
@@ -67,6 +70,17 @@ bash -n codebuddy-mas
 6. **`add` 的凭据来源有三种**：粘贴 JSON、读取本机文件、留空占位。留空时 `credentials` 写 `null`，脚本必须继续启动 CLI，让用户 `/login` 后再 `sync` 回收。
 
 7. **内置会话判定依赖 `clientAuthFile` 字段。** 存在该字段即视为内置，`remove`/`sync` 应拒绝处理。
+
+8. **所有面向用户的输出都要国际化，默认中文。** 实现分三层，新增字符串必须同时补齐 zh 与 en：
+
+   | 层 | 位置 | 做法 |
+   | --- | --- | --- |
+   | 短消息（提示/错误） | `m()` 消息表 | 新增 `zh:<key>` 与 `en:<key>` 两条 `case` 分支 |
+   | 用法与完整帮助 | `usage_zh()`/`usage_en()`、`full_help_zh()`/`full_help_en()` | 成对维护，用 `<<'HELP'` 引号 heredoc（`$wbEncrypted` 等保持字面量） |
+   | 会话列表标签 | `list_sessions()` | 按 `$LANG_CODE` 选 `[内置]/[内联]` 或 `[builtin]/[inline]` |
+
+   - 传给 `node -e` 的消息用 `mn`（`m "$@" | tr -d '\n'`）取值，避免 `console.error` 重复补换行；消息文本一律作为 `process.argv` 参数传入，不要拼进 JS 源码，免得转义踩坑。
+   - 新增语言时只需扩展 `set_lang()` 的 `case` 与消息表，不要散落写死文案。
 
 ## 验证方式
 
@@ -100,6 +114,10 @@ rm -rf "$TMP"
 - [ ] 空凭据会话能继续启动 CLI（不退出）
 - [ ] `sync` 能把 `inline.info` 回收进 `sessions.json`
 - [ ] 内置会话 `remove` 被拒绝
+- [ ] `./codebuddy-mas -l en help` 输出全英文且退出码为 `0`
+- [ ] `./codebuddy-mas --language=en sessions` 的标签为 `[builtin]`/`[inline]`
+- [ ] `./codebuddy-mas -l xx help` 报「不支持的语言」且退出码为 `2`
+- [ ] `./codebuddy-mas -s inline -l en -p hi` 中 `-l en` 被消费、不传给假 CLI
 
 ## 文档约定
 

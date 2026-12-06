@@ -21,7 +21,8 @@ codebuddy-mas -s work1                    # 自己添加的第三个账号
 - **内置双版本**：开箱即用的 `ai`（国际版）与 `cn`（国内版），复用本机客户端已登录的凭据
 - **自定义会话**：一条交互式命令新增账号，凭据可内联、可引用文件、也可留空后走 `/login`
 - **凭据回收**：`sync` 把 CLI 落盘的最新凭据写回 `sessions.json`
-- **参数全透传**：除 `-s/--session` 外的所有参数原样交给 `codebuddy`
+- **参数全透传**：除 `-s/--session` 与 `-l/--language` 外的所有参数原样交给 `codebuddy`
+- **双语输出**：帮助、提示与错误信息支持中英文，`-l/--language` 切换，默认中文
 - **单文件实现**：一个 Bash 脚本，无编译，仅依赖 Node.js 读写 JSON
 
 ## 安装
@@ -54,6 +55,7 @@ codebuddy-mas -s ai -p "总结这个项目"    # 一次性提问
 codebuddy-mas -s cn                     # 交互式界面
 codebuddy-mas add                       # 新增自定义账号
 codebuddy-mas sync -s work1             # 回收 /login 后的凭据
+codebuddy-mas -l en help                # 英文帮助（默认中文）
 ```
 
 ## 会话配置
@@ -87,8 +89,11 @@ codebuddy-mas sync -s work1             # 回收 /login 后的凭据
 完整说明——会话字段、子命令细节、凭据来源、环境变量、参数透传规则与退出码——见：
 
 ```bash
-codebuddy-mas help
+codebuddy-mas help           # 中文（默认）
+codebuddy-mas -l en help     # 英文
 ```
+
+`-l/--language` 可放在任意位置，影响帮助、提示与错误信息的语言，不会透传给 CodeBuddy。
 
 ## 安全提示
 

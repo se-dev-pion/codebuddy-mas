@@ -21,7 +21,8 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 - **Built-in editions**: `ai` (international) and `cn` (China) work out of the box, reusing credentials already on this machine
 - **Custom sessions**: one interactive command adds an account; credentials can be inlined, read from a file, or left empty until `/login`
 - **Credential capture**: `sync` writes the latest CLI-on-disk credentials back into `sessions.json`
-- **Full pass-through**: everything except `-s/--session` is forwarded verbatim to `codebuddy`
+- **Full pass-through**: everything except `-s/--session` and `-l/--language` is forwarded verbatim to `codebuddy`
+- **Bilingual output**: help, prompts and errors in Chinese or English, switched with `-l/--language` (Chinese by default)
 - **Single file**: one Bash script, nothing to compile, with Node.js as the only runtime dependency (JSON handling)
 
 ## Installation
@@ -54,6 +55,7 @@ codebuddy-mas -s ai -p "summarize this project"   # one-shot question
 codebuddy-mas -s cn                     # interactive session
 codebuddy-mas add                       # add a custom account
 codebuddy-mas sync -s work1             # capture credentials after /login
+codebuddy-mas -l en help                # English help (Chinese is the default)
 ```
 
 ## Session configuration
@@ -87,8 +89,11 @@ codebuddy-mas sync -s work1             # capture credentials after /login
 Full details — session fields, subcommand specifics, credential sources, environment variables, argument passing rules and exit codes — are in:
 
 ```bash
-codebuddy-mas help
+codebuddy-mas help           # Chinese (default)
+codebuddy-mas -l en help     # English
 ```
+
+`-l/--language` can be placed anywhere; it controls the language of help, prompts and errors, and is not forwarded to CodeBuddy.
 
 ## Security note
 
