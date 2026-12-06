@@ -99,6 +99,13 @@ codebuddy-mas language       # interactive picker when no argument is given
 
 The `language` subcommand saves the choice to the `language` field of `~/.codebuddy-mas/settings.json` (override with `CODEBUDDY_SETTINGS_FILE`), and later commands reuse it. It is only recognized as a subcommand in the first position; anywhere else it is forwarded to CodeBuddy like any other argument.
 
+## Development plan
+
+These are future directions and are not available in the current release.
+
+- **Persistent per-session model selection**: Remember each session's last model, reuse it when `--model` is omitted, let explicit arguments win, and keep pass-through and config backward compatible.
+- **Windows support**: Instead of adding a native Windows entry point, refactor the project into an npm-published CLI tool with one entry point for session management, language switching and argument pass-through on macOS, Linux and Windows.
+
 ## Security note
 
 `~/.codebuddy-mas/sessions.json` and the credential files under `~/.codebuddy-mas/sessions/` are sensitive. Keep them at mode `600` and never commit them (the repo's `.gitignore` already ignores `sessions.json`).

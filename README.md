@@ -96,6 +96,13 @@ codebuddy-mas language       # 不带参数时交互式选择语言
 
 `language` 子命令把选择保存到 `~/.codebuddy-mas/settings.json` 的 `language` 字段（可用 `CODEBUDDY_SETTINGS_FILE` 覆盖），之后的命令沿用该设置。它只在作为第一个参数时被识别为子命令，出现在其他位置会照常透传给 CodeBuddy。
 
+## 开发计划
+
+以下为后续开发方向，当前版本尚未提供。
+
+- **持久化会话的模型选择**：让每个会话记住上次使用的模型，未显式传入 `--model` 时复用，显式参数优先，并保持参数透传与配置向后兼容。
+- **Windows 支持**：不新增原生 Windows 入口，而是整体重构为基于 npm 发布的命令行工具，通过统一入口覆盖 macOS、Linux 与 Windows 的会话管理、语言切换和参数透传。
+
 ## 安全提示
 
 `~/.codebuddy-mas/sessions.json` 与 `~/.codebuddy-mas/sessions/` 下的凭据文件均为敏感内容。请保持 `600` 权限，且不要提交到 Git（仓库 `.gitignore` 已忽略 `sessions.json`）。
