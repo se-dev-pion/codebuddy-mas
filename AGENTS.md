@@ -22,7 +22,7 @@
 
 ## 文档分层原则
 
-README 只放「是什么 + 怎么开始」：功能特性概要、快速开始（含包装器自身的安装步骤）、会话配置骨架、安全提示。**详细说明一律下沉到 `codebuddy-mas help`**（脚本内的 `full_help()`），包括会话字段含义、子命令细节、凭据来源、环境变量、参数透传规则与退出码。
+README 只放「是什么 + 怎么开始」：功能特性概要、环境要求（操作系统、Bash、Node.js 与 CodeBuddy CLI）、快速开始（含包装器自身的安装步骤）、会话配置骨架、安全提示。**详细说明一律下沉到 `codebuddy-mas help`**（脚本内的 `full_help()`），包括会话字段含义、子命令细节、凭据来源、环境变量、参数透传规则与退出码。
 
 CodeBuddy CLI 本体（`@tencent-ai/codebuddy-code`）的安装、登录与配置**不要写进 README**，只贴官方文档链接：快速入门 `https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/quickstart.md`，完整文档 `https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/README.md`。
 
@@ -59,7 +59,7 @@ bash -n codebuddy-mas
 
    历史上就踩过这个坑：空凭据会话本该继续启动让用户 `/login`，却因 `rc=$?` 直接退出。
 
-2. **JSON 读写统一用 `node -e`。** 不要引入 `jq` 依赖；Node.js 已是脚本的既有依赖。
+2. **JSON 读写统一用 `node -e`。** 不要引入 `jq` 依赖；Node.js 已是脚本的既有依赖（最低 Node 14，脚本里用到了可选链 `?.`），提高最低版本要求时同步更新两份 README 的「环境要求」。
 
 3. **参数解析顺序有语义。** 只有出现在任何位置参数之前的**第一个** `-s/--session` 才会被识别为会话选择，其余一律透传给 CLI。改动解析循环时保持这个行为，并同步更新 README 的「参数透传规则」。
 

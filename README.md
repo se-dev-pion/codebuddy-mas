@@ -26,6 +26,14 @@ codebuddy-mas -s work1                    # 自己添加的第三个账号
 - **双语输出**：帮助、提示与错误信息支持中英文，`-l/--language` 切换，默认中文
 - **单文件实现**：一个 Bash 脚本，无编译，仅依赖 Node.js 读写 JSON
 
+## 环境要求
+
+- **操作系统**：macOS 与 Linux 为支持平台；Windows 未做完整验证，可在 WSL（按 Linux 处理）或 Git Bash 中尝试
+- **Bash ≥ 3.2**：兼容 macOS 自带的 `/bin/bash`，无需升级；脚本以 `#!/usr/bin/env bash` 启动
+- **Node.js ≥ 14**：仅用于读写 JSON（不依赖 `jq`），需在 `PATH` 中
+- **CodeBuddy CLI**：即 npm 包 `@tencent-ai/codebuddy-code`，安装与登录见官方文档
+- 除此之外只用系统自带的 `sed`、`tr`、`dirname`、`mkdir` 等命令
+
 ## 快速开始
 
 CodeBuddy CLI 本体的安装、登录与配置请参考官方文档：[快速入门](https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/quickstart.md) · [完整文档](https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/README.md)。
