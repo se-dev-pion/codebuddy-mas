@@ -28,15 +28,13 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 
 ## Requirements
 
-- **OS**: macOS and Linux are supported; Windows is not fully verified — try WSL (treated as Linux) or Git Bash
+- **OS**: macOS and Linux only
 - **Bash ≥ 3.2**: works with the system `/bin/bash` on macOS, no upgrade needed; the script starts with `#!/usr/bin/env bash`
 - **Node.js ≥ 14**: used only for JSON handling (no `jq` dependency) and must be on `PATH`
-- **CodeBuddy CLI**: the `@tencent-ai/codebuddy-code` npm package; see the official docs for install and sign-in
+- **CodeBuddy CLI**: the `@tencent-ai/codebuddy-code` npm package; see the official docs for install, sign-in and configuration: [Quick start](https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/quickstart.md) · [Full documentation](https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/README.md)
 - Nothing else beyond the stock `sed`, `tr`, `dirname` and `mkdir` commands
 
 ## Quick start
-
-For installing, signing in to and configuring the CodeBuddy CLI itself, see the official docs: [Quick start](https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/quickstart.md) · [Full documentation](https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/docs/README.md).
 
 ```bash
 # 1. Put the wrapper on your PATH
