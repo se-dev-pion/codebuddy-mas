@@ -42,7 +42,7 @@ chmod +x codebuddy-mas
 ln -s "$PWD/codebuddy-mas" /usr/local/bin/codebuddy-mas
 
 # 2. Just run it — the session config and its directories are created automatically (with built-in ai/cn)
-codebuddy-mas sessions
+codebuddy-mas session list
 
 # 3. If your CodeBuddy package path differs from the default, set it
 export CODEBUDDY_PKG_DIR="$(npm root -g)/@tencent-ai/codebuddy-code"
@@ -54,8 +54,8 @@ codebuddy-mas language            # no argument: pick interactively
 # 5. Daily use
 codebuddy-mas -s ai -p "summarize this project"   # one-shot question
 codebuddy-mas -s cn                     # interactive session
-codebuddy-mas add                       # add a custom account
-codebuddy-mas remove -s work1           # remove a custom account (with its directory)
+codebuddy-mas session add               # add a custom account
+codebuddy-mas session remove -s work1   # remove a custom account (with its directory)
 ```
 
 ## Session configuration
@@ -85,7 +85,7 @@ All configuration lives under `~/.codebuddy-mas/` (override with `CODEBUDDY_MAS_
 
 - Built-in and custom sessions share **one format**, both referencing paths via `configDir` + `clientAuthFile`
 - Built-in sessions (`ai`/`cn`) point `clientAuthFile` at the local client credentials and cannot be removed
-- Custom sessions are created by `add`; their config directory is `~/.codebuddy-mas/sessions/<name>` and credentials live only there (`auth/inline.info`, mode `600`), so `sessions.json` holds no plaintext
+- Custom sessions are created by `session add`; their config directory is `~/.codebuddy-mas/sessions/<name>` and credentials live only there (`auth/inline.info`, mode `600`), so `sessions.json` holds no plaintext
 
 ## More
 

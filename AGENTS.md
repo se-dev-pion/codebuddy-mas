@@ -44,7 +44,7 @@ bash -n codebuddy-mas
 ./codebuddy-mas language en   # 切换为英文输出（会持久化到 ~/.codebuddy-mas/settings.json）
 
 # 列出会话（sessions.json 缺失时会自动创建）
-./codebuddy-mas sessions
+./codebuddy-mas session list
 ```
 
 仓库没有测试框架，验证靠「假 CLI + 临时配置」手动跑通（见下）。
@@ -63,16 +63,17 @@ bash -n codebuddy-mas
 
 3. **参数解析顺序有语义。** 只有出现在任何位置参数之前的**第一个** `-s/--session` 才会被识别为会话选择，其余一律透传给 CLI。改动解析循环时保持这个行为，并同步更新 README 的「参数透传规则」。
 
+   子命令的识别范围同理：`help`、`session`、`language` 只在**第一个位置参数**时被识别。`session` 后必须紧跟 `add`/`remove`/`list`，裸 `session` 与未知动作都按用法错误退出（`rc=2`），不要加回 `sessions`/`add`/`remove` 这类顶层子命令。
+
    `language` 子命令与它不同：它不是全局选项，只在 `language` 作为**第一个位置参数**时被识别为子命令（`language [zh|en]`），不带参数时交互式选择；选择会写入 `~/.codebuddy-mas/settings.json` 的 `language` 字段（可用 `CODEBUDDY_SETTINGS_FILE` 覆盖），脚本启动时读取，默认中文。不要重新加回 `-l/--language` 全局选项。
 
 4. **凭据落盘权限固定为 `600`**（自定义会话的 `<会话目录>/auth/inline.info`）。不要放宽。
 
 5. **兼容 Bash 3.2**（macOS 自带）。避免使用 Bash 4+ 特性（关联数组、`${var,,}` 等）。
 
-6. **`add` 的凭据来源有三种**：粘贴 JSON、读取本机文件、留空。前两种直接写入 `<会话目录>/auth/inline.info`（权限 `600`），`sessions.json` 只记录路径、不存明文；留空时只建目录、不建凭据文件，脚本必须继续启动 CLI，让用户 `/login` 由 CLI 写入。不要再把凭据内联回 `sessions.json`。
+6. **`session add` 的凭据来源有三种**：粘贴 JSON、读取本机文件、留空。前两种直接写入 `<会话目录>/auth/inline.info`（权限 `600`），`sessions.json` 只记录路径、不存明文；留空时只建目录、不建凭据文件，脚本必须继续启动 CLI，让用户 `/login` 由 CLI 写入。不要再把凭据内联回 `sessions.json`。
 
-7. **会话分类不看字段有无，看路径归属。** 自定义会话 = `configDir` 位于 `<配置目录>/sessions/` 之下；其余（内置与手工写入的会话）均视为内置。`remove` 只删除本工具管理的自定义会话，其余一律拒绝，删除时连同其会话目录一起清理。`list_sessions` 的 `[内置]/[自定义]` 标签用同一规则判定。旧版带 `credentials` 内联字段的会话已不再支持。
-
+7. **会话分类不看字段有无，看路径归属。** 自定义会话 = `configDir` 位于 `<配置目录>/sessions/` 之下；其余（内置与手工写入的会话）均视为内置。`session remove` 只删除本工具管理的自定义会话，其余一律拒绝，删除时连同其会话目录一起清理。`list_sessions` 的 `[内置]/[自定义]` 标签用同一规则判定。旧版带 `credentials` 内联字段的会话已不再支持。
 
 8. **所有面向用户的输出都要国际化，默认中文。** 实现分三层，新增字符串必须同时补齐 zh 与 en：
 
@@ -106,14 +107,14 @@ export HOME="$TMP/home" CODEBUDDY_PKG_DIR="$TMP/pkg" CODEBUDDY_SESSIONS_FILE="$T
 ./codebuddy-mas -s builtin -p hi -s noauth  # 第二个 -s 应透传
 
 # 新版自定义会话：目录与凭据都在 ~/.codebuddy-mas/sessions/<name>/
-printf 'work1\n描述\n1\n1\n{"auth":{"accessToken":"tok"}}\nEND\n' | ./codebuddy-mas add
+printf 'work1\n描述\n1\n1\n{"auth":{"accessToken":"tok"}}\nEND\n' | ./codebuddy-mas session add
 ./codebuddy-mas -s work1     # 直接读取会话目录中的凭据文件
-./codebuddy-mas sessions     # 内置/自定义标签正确
-./codebuddy-mas remove -s work1   # 条目与会话目录一并删除
+./codebuddy-mas session list     # 内置/自定义标签正确
+./codebuddy-mas session remove -s work1   # 条目与会话目录一并删除
 
 # 配置目录与语言持久化（不指定 CODEBUDDY_SESSIONS_FILE 时走 ~/.codebuddy-mas）
 unset CODEBUDDY_SESSIONS_FILE
-./codebuddy-mas sessions          # 自动创建 ~/.codebuddy-mas/sessions.json
+./codebuddy-mas session list      # 自动创建 ~/.codebuddy-mas/sessions.json
 ./codebuddy-mas language en       # 写入 ~/.codebuddy-mas/settings.json
 rm -rf "$TMP"
 ```
@@ -122,15 +123,16 @@ rm -rf "$TMP"
 
 - [ ] `/bin/bash -n codebuddy-mas` 通过
 - [ ] `./codebuddy-mas help` 正常输出且退出码为 `0`
-- [ ] `./codebuddy-mas sessions` 正常列出会话
+- [ ] `./codebuddy-mas session list` 正常列出会话
 - [ ] 无 `-s` 时打印用法、列出会话、退出码为 `2`
 - [ ] 凭据文件缺失的会话能继续启动 CLI 并提示 `/login`（不退出）
 - [ ] 未配置 `clientAuthFile` 的会话也能继续启动 CLI
-- [ ] `add` 后会话目录为 `~/.codebuddy-mas/sessions/<name>`，凭据在 `auth/inline.info`（权限 `600`），`sessions.json` 中无明文
-- [ ] 非本工具管理的会话 `remove` 被拒绝；自定义会话 `remove` 删除条目并清理会话目录
-- [ ] `sessions` 的 `[内置]/[自定义]` 标签正确
-- [ ] `sync` 不再是子命令（`codebuddy-mas sync` 走缺 `-s` 用法错误，rc=2）
-- [ ] `./codebuddy-mas language en` 之后 `help`/`sessions` 输出全英文，设置写入 `~/.codebuddy-mas/settings.json`
+- [ ] `session add` 后会话目录为 `~/.codebuddy-mas/sessions/<name>`，凭据在 `auth/inline.info`（权限 `600`），`sessions.json` 中无明文
+- [ ] 非本工具管理的会话 `session remove` 被拒绝；自定义会话 `session remove` 删除条目并清理会话目录
+- [ ] `session list` 的 `[内置]/[自定义]` 标签正确
+- [ ] 裸 `session`、`session <未知动作>` 均报错且退出码为 `2`；`sessions`/`add`/`remove` 不再是子命令（走缺 `-s` 用法错误，rc=2）
+- [ ] `-s builtin session list` 中的 `session` 属于透传参数，不被识别为子命令
+- [ ] `./codebuddy-mas language en` 之后 `help`/`session list` 输出全英文，设置写入 `~/.codebuddy-mas/settings.json`
 - [ ] `./codebuddy-mas language zh` 切回中文；不带参数的 `language` 可交互选择
 - [ ] `./codebuddy-mas language xx` 报「不支持的语言」且退出码为 `2`
 - [ ] `language` 子命令不传给假 CLI（`-s builtin language en` 中的 `language` 属于透传参数）

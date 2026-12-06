@@ -85,6 +85,10 @@ m() {
     en:unknown_prefix)     printf 'Error: no session "%s" in sessions.json; available: ' "$1" ;;
     zh:no_auth_file)       printf '[codebuddy-mas] 该会话尚无凭据文件，进入后请运行 /login 登录\n' ;;
     en:no_auth_file)       printf '[codebuddy-mas] This session has no credential file yet; run /login after entering the CLI\n' ;;
+    zh:err_session_action) printf '错误: session 子命令需要 add、remove 或 list\n' ;;
+    en:err_session_action) printf 'Error: the session subcommand requires add, remove or list\n' ;;
+    zh:err_session_bad_action) printf '错误: 未知的 session 子命令: %s（可用: add, remove, list）\n' "$1" ;;
+    en:err_session_bad_action) printf 'Error: unknown session subcommand: %s (available: add, remove, list)\n' "$1" ;;
     zh:err_lang_invalid)   printf '错误: 不支持的语言: %s（可用: zh, en）\n' "$1" ;;
     en:err_lang_invalid)   printf 'Error: unsupported language: %s (available: zh, en)\n' "$1" ;;
     zh:err_lang_extra)     printf '错误: language 子命令最多接受一个参数\n' ;;
@@ -111,11 +115,11 @@ usage_zh() {
   -s, --session <name>   必填。选择会话（sessions.json 中定义），无默认会话
   其余参数原样透传给 codebuddy CLI
 子命令:
-  codebuddy-mas help               显示完整帮助
-  codebuddy-mas sessions           列出会话
-  codebuddy-mas language [zh|en]   切换输出语言（无参数则交互选择，默认中文）
-  codebuddy-mas add                交互式添加自定义会话
-  codebuddy-mas remove -s <name>   删除自定义会话（含会话目录）
+  codebuddy-mas help                      显示完整帮助
+  codebuddy-mas session list              列出会话
+  codebuddy-mas session add [-s <name>]   交互式添加自定义会话
+  codebuddy-mas session remove -s <name>  删除自定义会话（含会话目录）
+  codebuddy-mas language [zh|en]          切换输出语言（无参数则交互选择，默认中文）
 示例:
   codebuddy-mas -s ai              # 国际版（www.codebuddy.ai）
   codebuddy-mas -s cn              # 国内版（www.codebuddy.cn）
@@ -130,11 +134,11 @@ Usage: codebuddy-mas -s <name> [codebuddy args...]
   -s, --session <name>   Required. Select a session (defined in sessions.json); no default
   All other arguments are passed through to the codebuddy CLI
 Subcommands:
-  codebuddy-mas help               Show full help
-  codebuddy-mas sessions           List sessions
-  codebuddy-mas language [zh|en]   Switch output language (interactive if omitted; Chinese by default)
-  codebuddy-mas add                Add a custom session interactively
-  codebuddy-mas remove -s <name>   Remove a custom session (including its directory)
+  codebuddy-mas help                      Show full help
+  codebuddy-mas session list              List sessions
+  codebuddy-mas session add [-s <name>]   Add a custom session interactively
+  codebuddy-mas session remove -s <name>  Remove a custom session (including its directory)
+  codebuddy-mas language [zh|en]          Switch output language (interactive if omitted; Chinese by default)
 Examples:
   codebuddy-mas -s ai              # International (www.codebuddy.ai)
   codebuddy-mas -s cn              # China (www.codebuddy.cn)
@@ -162,10 +166,10 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
 
 子命令:
   help                             显示本帮助
-  sessions                         列出所有会话
+  session list                     列出所有会话
+  session add [-s <name>]          交互式添加自定义会话
+  session remove -s <name>         删除自定义会话及其会话目录（仅限本工具管理的会话）
   language [zh|en]                 切换输出语言并持久化：无参数时交互选择，带参数直接切换
-  add [-s <name>]                  交互式添加自定义会话
-  remove -s <name>                 删除自定义会话及其会话目录（仅限本工具管理的会话）
 
 输出语言:
   默认为中文，language 子命令的选择会保存到 ~/.codebuddy-mas/settings.json，
@@ -213,22 +217,22 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
 
 参数透传:
   只有出现在位置参数之前的第一个 -s/--session 会被识别为会话选择，
-  之后的 -s 等参数一律原样传给 codebuddy。除 help/sessions/language/add/
-  remove 之外的参数不做解析，全部透传。
+  之后的 -s 等参数一律原样传给 codebuddy。除 help/session/language
+  之外的参数不做解析，全部透传。
 
 示例:
   codebuddy-mas -s ai -p "解释这个仓库"
   codebuddy-mas -s cn
   codebuddy-mas -s cn -c
-  codebuddy-mas add -s work1
+  codebuddy-mas session add -s work1
   codebuddy-mas -s work1 --model gpt-5.5 -p hi
-  codebuddy-mas remove -s work1
+  codebuddy-mas session remove -s work1
   codebuddy-mas language en
 
 退出码:
   0     正常，或 codebuddy CLI 自身的退出码
   1     配置 / 凭据错误
-  2     用法错误（缺少或非法 -s，或语言子命令参数非法）
+  2     用法错误（缺少或非法 -s，或子命令参数非法）
 HELP
 }
 
@@ -248,11 +252,11 @@ Options:
 
 Subcommands:
   help                             Show this help
-  sessions                         List all sessions
+  session list                     List all sessions
+  session add [-s <name>]          Add a custom session interactively
+  session remove -s <name>         Remove a custom session and its directory (managed sessions only)
   language [zh|en]                 Switch and persist the output language: interactive
                                    without an argument, direct with one
-  add [-s <name>]                  Add a custom session interactively
-  remove -s <name>                 Remove a custom session and its directory (managed sessions only)
 
 Output language:
   Chinese by default. The choice made with the language subcommand is saved to
@@ -306,22 +310,21 @@ Environment variables:
 Argument passing:
   Only the first -s/--session appearing before any positional argument selects the
   session; any later -s is forwarded to codebuddy. Arguments other than the
-  help/sessions/language/add/remove subcommands are never parsed and are all
-  forwarded.
+  help/session/language subcommands are never parsed and are all forwarded.
 
 Examples:
   codebuddy-mas -s ai -p "explain this repo"
   codebuddy-mas -s cn
   codebuddy-mas -s cn -c
-  codebuddy-mas add -s work1
+  codebuddy-mas session add -s work1
   codebuddy-mas -s work1 --model gpt-5.5 -p hi
-  codebuddy-mas remove -s work1
+  codebuddy-mas session remove -s work1
   codebuddy-mas language en
 
 Exit codes:
   0     Success, or the codebuddy CLI's own exit status
   1     Config / credential error
-  2     Usage error (missing or invalid -s, or invalid language subcommand argument)
+  2     Usage error (missing or invalid -s, or invalid subcommand argument)
 HELP
 }
 
@@ -414,15 +417,27 @@ fs.chmodSync(file,0o600);
 }
 
 subcmd=""
-if [[ $# -gt 0 && ( "$1" == "help" || "$1" == "-h" || "$1" == "--help" || "$1" == "sessions" || "$1" == "language" || "$1" == "add" || "$1" == "remove" ) ]]; then
-  subcmd="$1"; shift
+action=""
+if [[ $# -gt 0 ]]; then
+  case "$1" in
+    help|-h|--help) subcmd="help"; shift ;;
+    language)       subcmd="language"; shift ;;
+    session)
+      shift
+      [[ $# -gt 0 ]] || { m err_session_action >&2; exit 2; }
+      action="$1"; shift
+      case "$action" in
+        add|remove|list) subcmd="session" ;;
+        *) m err_session_bad_action "$action" >&2; exit 2 ;;
+      esac ;;
+  esac
 fi
 
-if [[ "$subcmd" == "help" || "$subcmd" == "-h" || "$subcmd" == "--help" ]]; then
+if [[ "$subcmd" == "help" ]]; then
   full_help; exit 0
 fi
 
-if [[ "$subcmd" == "sessions" ]]; then
+if [[ "$subcmd" == "session" && "$action" == "list" ]]; then
   list_sessions; exit 0
 fi
 
@@ -448,7 +463,7 @@ if [[ "$subcmd" == "language" ]]; then
   exit 0
 fi
 
-if [[ "$subcmd" == "add" ]]; then
+if [[ "$subcmd" == "session" && "$action" == "add" ]]; then
   ensure_sessions_file || exit 1
 
   session=""
@@ -588,7 +603,7 @@ parse_session_arg() {
   [[ -n "$session" ]] || { m err_need_session >&2; exit 2; }
 }
 
-if [[ "$subcmd" == "remove" ]]; then
+if [[ "$subcmd" == "session" && "$action" == "remove" ]]; then
   parse_session_arg "$@"
   ensure_sessions_file || exit 1
   missing_msg=$(mn err_session_missing "$session")

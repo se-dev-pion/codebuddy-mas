@@ -42,7 +42,7 @@ chmod +x codebuddy-mas
 ln -s "$PWD/codebuddy-mas" /usr/local/bin/codebuddy-mas
 
 # 2. 直接运行——会话配置与目录缺失时会自动创建（含内置 ai/cn）
-codebuddy-mas sessions
+codebuddy-mas session list
 
 # 3. 若 CodeBuddy 包路径与默认值不同，设置它
 export CODEBUDDY_PKG_DIR="$(npm root -g)/@tencent-ai/codebuddy-code"
@@ -50,8 +50,8 @@ export CODEBUDDY_PKG_DIR="$(npm root -g)/@tencent-ai/codebuddy-code"
 # 4. 日常使用
 codebuddy-mas -s ai -p "总结这个项目"    # 一次性提问
 codebuddy-mas -s cn                     # 交互式界面
-codebuddy-mas add                       # 新增自定义账号
-codebuddy-mas remove -s work1           # 删除自定义账号（含会话目录）
+codebuddy-mas session add               # 新增自定义账号
+codebuddy-mas session remove -s work1   # 删除自定义账号（含会话目录）
 codebuddy-mas language en               # 切换到英文输出（默认中文）
 ```
 
@@ -82,7 +82,7 @@ codebuddy-mas language en               # 切换到英文输出（默认中文�
 
 - 内置与自定义会话**格式一致**，都通过 `configDir` + `clientAuthFile` 引用路径
 - 内置会话（`ai`/`cn`）的 `clientAuthFile` 指向本机客户端凭据，不可删除
-- 自定义会话由 `add` 创建，配置目录为 `~/.codebuddy-mas/sessions/<name>`，凭据只存在该目录中（`auth/inline.info`，权限 `600`），`sessions.json` 不含明文
+- 自定义会话由 `session add` 创建，配置目录为 `~/.codebuddy-mas/sessions/<name>`，凭据只存在该目录中（`auth/inline.info`，权限 `600`），`sessions.json` 不含明文
 
 ## 更多
 
