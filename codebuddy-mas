@@ -1,0 +1,316 @@
+#!/usr/bin/env bash
+# codebuddy-mas — CodeBuddy CLI 多账号会话包装器
+# 必须用 -s/--session 显式选会话，没有默认会话：
+#
+#   codebuddy-mas -s ai -p hi        # 内置：国际版（www.codebuddy.ai）
+#   codebuddy-mas -s cn -p hi        # 内置：国内版（www.codebuddy.cn）
+#   codebuddy-mas -s myacct ...      # 自定义会话（sessions.json 中配置）
+#   codebuddy-mas sessions           # 列出会话
+#   codebuddy-mas add                # 交互式添加自定义会话（凭据内联 sessions.json）
+#   codebuddy-mas remove -s myacct   # 删除自定义会话
+#
+# 会话数据结构：
+#   内置 ai/cn — 引用本机客户端凭据文件（clientAuthFile 字段）
+#   自定义会话 — 全部 inline：凭据 JSON 内联在 credentials 字段，首次使用时落盘到
+#               configDir/auth/inline.info（chmod 600），之后由 CLI 维护刷新
+#
+# 自定义会话三种获取凭据的方式（add 时选择）：
+#   1) 粘贴凭据 JSON（从客户端/CLI 凭据文件复制内容）
+#   2) 引用本机已有凭据文件路径（脚本读取后内联）
+#   3) 留空 → 空凭据占位，直接 codebuddy-mas -s 新会话 进 CLI 跑 /login，
+#      登录后凭据会写回 sessions.json（sync 自动回收）
+set -euo pipefail
+
+PKG_DIR="${CODEBUDDY_PKG_DIR:-$HOME/.nvm/versions/node/v24.21.0/lib/node_modules/@tencent-ai/codebuddy-code}"
+SESSIONS_FILE="${CODEBUDDY_SESSIONS_FILE:-$HOME/.config/codebuddy/sessions.json}"
+
+usage() {
+  cat >&2 <<USAGE
+用法: codebuddy-mas -s <name> [codebuddy 参数...]
+  -s, --session <name>   必填。选择会话（sessions.json 中定义），无默认会话
+  其余参数原样透传给 codebuddy CLI
+子命令:
+  codebuddy-mas sessions           列出会话
+  codebuddy-mas add                交互式添加自定义会话
+  codebuddy-mas remove -s <name>   删除自定义会话
+  codebuddy-mas sync -s <name>     把 CLI 落盘的最新凭据回收进 sessions.json
+示例:
+  codebuddy-mas -s ai              # 国际版（www.codebuddy.ai）
+  codebuddy-mas -s cn              # 国内版（www.codebuddy.cn）
+  codebuddy-mas -s work1 -p hi     # 自定义会话
+USAGE
+}
+
+list_sessions() {
+  node -e '
+const fs=require("fs"),p=process.argv[1];
+const c=JSON.parse(fs.readFileSync(p,"utf8"));
+for(const [n,v] of Object.entries(c.sessions||{}))
+  console.log("  "+n.padEnd(16)+(v.credentials===undefined?"  [内置]  ":"  [内联]  ")+(v.description||""));
+' "$SESSIONS_FILE"
+}
+
+# ---- 子命令分发 ----
+subcmd=""
+if [[ $# -gt 0 && ( "$1" == "sessions" || "$1" == "add" || "$1" == "remove" || "$1" == "sync" ) ]]; then
+  subcmd="$1"; shift
+fi
+
+if [[ "$subcmd" == "sessions" ]]; then
+  list_sessions; exit 0
+fi
+
+# ---- add：交互式添加自定义会话 ----
+if [[ "$subcmd" == "add" ]]; then
+  if [[ ! -f "$SESSIONS_FILE" ]]; then
+    mkdir -p "$(dirname "$SESSIONS_FILE")"
+    echo '{"sessions":{}}' > "$SESSIONS_FILE"
+  fi
+
+  # 复用主解析循环拿 -s（可选；不给就在交互里问）
+  session=""
+  seen_session=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -s|--session)
+        [[ $# -ge 2 ]] || { echo "错误: $1 需要一个名字" >&2; exit 2; }
+        session="$2"; seen_session=1; shift 2 ;;
+      --session=*)
+        session="${1#--session=}"; shift ;;
+      *) shift ;;
+    esac
+  done
+
+  echo "=== 添加自定义会话 ==="
+  if [[ -z "$session" ]]; then
+    read -r -p "会话名（英文/数字/连字符）: " session
+  fi
+  [[ "$session" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || { echo "错误: 会话名只能用字母/数字/下划线/连字符" >&2; exit 2; }
+
+  # 名字冲突检查
+  node -e '
+const fs=require("fs");
+const [file,name]=process.argv.slice(1);
+const c=JSON.parse(fs.readFileSync(file,"utf8"));
+if(c.sessions?.[name]){console.error(`错误: 会话 "${name}" 已存在`);process.exit(1);}' "$SESSIONS_FILE" "$session" || exit 1
+
+  read -r -p "描述（如：第二个国际版账号）: " desc
+
+  echo "路由环境:"
+  echo "  1) external  — 国际版（www.codebuddy.ai）"
+  echo "  2) internal  — 国内版（www.codebuddy.cn / 国内 SaaS）"
+  read -r -p "选择 [1/2]: " env_choice
+  case "$env_choice" in
+    1) environ="external" ;;
+    2) environ="internal" ;;
+    *) echo "错误: 无效选择" >&2; exit 2 ;;
+  esac
+
+  echo ""
+  echo "凭据来源:"
+  echo "  1) 粘贴凭据 JSON（结尾单独一行输入 END）"
+  echo "  2) 从本机凭据文件读取（输入文件路径）"
+  echo "  3) 留空占位 —— 之后直接 -s 进 CLI 跑 /login，再 sync 回收"
+  read -r -p "选择 [1/2/3]: " cred_choice
+
+  cred_json=""
+  case "$cred_choice" in
+    1)
+      echo "粘贴凭据 JSON（结尾单独一行输入 END）:"
+      cred_raw=""
+      while IFS= read -r line; do
+        [[ "$line" == "END" ]] && break
+        cred_raw+="$line"$'\n'
+      done
+      cred_json=$(node -e '
+const s=require("fs").readFileSync(0,"utf8");
+try{JSON.parse(s);process.stdout.write(s)}catch(e){console.error("错误: 不是合法 JSON: "+e.message.slice(0,80));process.exit(1);}' <<<"$cred_raw") || exit 1
+      ;;
+    2)
+      read -r -p "凭据文件路径: " cred_path
+      cred_path="${cred_path/#\~/$HOME}"
+      [[ -f "$cred_path" ]] || { echo "错误: 文件不存在: $cred_path" >&2; exit 2; }
+      cred_json=$(node -e '
+const fs=require("fs");
+const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+const tok=j?.auth?.accessToken;
+if(tok&&typeof tok==="object"){console.error("错误: 该凭据是加密 dict（$wbEncrypted），CLI 解不开，不能内联。请改用 CLI 登录产生的明文凭据。");process.exit(1);}
+process.stdout.write(JSON.stringify(j,null,2));' "$cred_path") || exit 1
+      ;;
+    3)
+      cred_json=""
+      ;;
+    *)
+      echo "错误: 无效选择" >&2; exit 2 ;;
+  esac
+
+  node -e '
+const fs=require("fs");
+const [file,name,desc,environ,cred]=process.argv.slice(1);
+const c=JSON.parse(fs.readFileSync(file,"utf8"));
+c.sessions=c.sessions||{};
+c.sessions[name]={
+  ...(desc?{description:desc}:{}),
+  configDir:"~/.codebuddy-"+name,
+  internetEnvironment:environ,
+  credentials:cred?JSON.parse(cred):null
+};
+fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");
+console.log(`已添加会话 "${name}"`+(cred?"（凭据已内联）":"（凭据占位为空，首次使用后可 sync 回收）"));' \
+    "$SESSIONS_FILE" "$session" "$desc" "$environ" "$cred_json" || exit 1
+
+  echo ""
+  echo "完成。使用: codebuddy-mas -s $session"
+  exit 0
+fi
+
+# ---- remove / sync 共用：先解析 -s ----
+parse_session_arg() {
+  session=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -s|--session)
+        [[ $# -ge 2 ]] || { echo "错误: $1 需要一个名字" >&2; exit 2; }
+        session="$2"; shift 2 ;;
+      --session=*)
+        session="${1#--session=}"; shift ;;
+      *) shift ;;
+    esac
+  done
+  [[ -n "$session" ]] || { echo "错误: 需要 -s <name>" >&2; exit 2; }
+}
+
+if [[ "$subcmd" == "remove" ]]; then
+  parse_session_arg "$@"
+  node -e '
+const fs=require("fs");
+const [file,name]=process.argv.slice(1);
+const c=JSON.parse(fs.readFileSync(file,"utf8"));
+if(!c.sessions?.[name]){console.error(`错误: 会话 "${name}" 不存在`);process.exit(1);}
+if(c.sessions[name].clientAuthFile){console.error(`错误: "${name}" 是内置会话（引用客户端凭据），不能删除`);process.exit(1);}
+delete c.sessions[name];
+fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");
+console.log(`已删除会话 "${name}"（其 configDir 未动，如需清理请手动删 ~/.codebuddy-${name}）`);' \
+    "$SESSIONS_FILE" "$session" || exit 1
+  exit 0
+fi
+
+if [[ "$subcmd" == "sync" ]]; then
+  parse_session_arg "$@"
+  node -e '
+const fs=require("fs"),os=require("os"),path=require("path");
+const [file,name]=process.argv.slice(1);
+const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
+const c=JSON.parse(fs.readFileSync(file,"utf8"));
+const v=c.sessions?.[name];
+if(!v){console.error(`错误: 会话 "${name}" 不存在`);process.exit(1);}
+if(v.clientAuthFile){console.error(`错误: "${name}" 是内置会话（引用客户端凭据），无需 sync`);process.exit(1);}
+const disk=ex(v.configDir)+"/auth/inline.info";
+if(!fs.existsSync(disk)){console.error(`错误: 落盘凭据不存在: ${disk}（该会话还没用过？）`);process.exit(1);}
+v.credentials=JSON.parse(fs.readFileSync(disk,"utf8"));
+fs.writeFileSync(file,JSON.stringify(c,null,2)+"\n");
+console.log(`已把 "${name}" 的最新凭据回收进 sessions.json`);' \
+    "$SESSIONS_FILE" "$session" || exit 1
+  exit 0
+fi
+
+# ---- 主流程：解析 -s/--session（必填；只认位置参数前的第一个；其余透传） ----
+session=""
+rest=()
+seen_session=0
+positional_seen=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -s|--session)
+      if [[ $seen_session -eq 0 && $positional_seen -eq 0 ]]; then
+        [[ $# -ge 2 ]] || { usage; echo "错误: $1 需要一个名字" >&2; exit 2; }
+        session="$2"; seen_session=1; shift 2
+      else
+        rest+=("$1"); shift
+      fi ;;
+    --session=*)
+      if [[ $seen_session -eq 0 && $positional_seen -eq 0 ]]; then
+        session="${1#--session=}"; seen_session=1; shift
+      else
+        rest+=("$1"); shift
+      fi ;;
+    *)
+      [[ "$1" != -* ]] && positional_seen=1
+      rest+=("$1"); shift ;;
+  esac
+done
+
+if [[ -z "$session" ]]; then
+  usage
+  echo "" >&2
+  echo "错误: 必须用 -s/--session 显式指定会话。可用:" >&2
+  list_sessions >&2
+  exit 2
+fi
+
+if [[ ! -f "$SESSIONS_FILE" ]]; then
+  echo "错误: 配置文件不存在: $SESSIONS_FILE" >&2
+  exit 1
+fi
+
+# ---- 读取会话配置 ----
+metadata=$(node -e '
+const fs=require("fs");
+const [file,name]=process.argv.slice(1);
+const c=JSON.parse(fs.readFileSync(file,"utf8"));
+const v=(c.sessions||{})[name];
+if(!v){console.error(`错误: sessions.json 中没有 session "${name}"，可用: `+Object.keys(c.sessions||{}).join(", "));process.exit(1);}
+const ex=s=>s&&s.startsWith("~")?require("os").homedir()+s.slice(1):s;
+console.log(ex(v.configDir)||"");
+console.log(ex(v.clientAuthFile)||"");
+console.log(v.internetEnvironment||"");
+console.log(v.description||"");
+' "$SESSIONS_FILE" "$session") || exit 1
+
+CFG_DIR=$(sed -n '1p' <<<"$metadata")
+CLIENT_AUTH=$(sed -n '2p' <<<"$metadata")
+ENVIRON=$(sed -n '3p' <<<"$metadata")
+DESC=$(sed -n '4p' <<<"$metadata")
+
+# ---- 凭据：内置指向客户端文件；自定义 inline 落盘 ----
+AUTH_FILE=""
+if [[ -n "$CLIENT_AUTH" ]]; then
+  AUTH_FILE="$CLIENT_AUTH"
+else
+  AUTH_FILE="$CFG_DIR/auth/inline.info"
+  mkdir -p "$(dirname "$AUTH_FILE")"
+  if [[ ! -f "$AUTH_FILE" ]]; then
+    # 注意：set -e 下不能写成 `rc=$?`（此时 rc 未定义，读到空值会立刻退出），
+    # 必须放在 if 条件里，靠 `||` 豁免 errexit。
+    if node -e '
+const fs=require("fs");
+const [file,name,out]=process.argv.slice(1);
+const c=JSON.parse(fs.readFileSync(file,"utf8"));
+const cred=(c.sessions||{})[name]?.credentials;
+if(!cred){console.error(`[codebuddy-mas] "${name}" 无内联凭据：进入 CLI 后请运行 /login 登录，之后可 sync 回收`);process.exit(2);}
+fs.writeFileSync(out, JSON.stringify(cred,null,2)+"\n", {mode:0o600});
+console.log(`[codebuddy-mas] 已将 "${name}" 的内联凭据落盘: ${out}`);' "$SESSIONS_FILE" "$session" "$AUTH_FILE" >&2; then
+      rc=0
+    else
+      rc=$?
+    fi
+    if [[ $rc -eq 2 ]]; then :  # 空凭据占位，继续启动让用户 /login
+    elif [[ $rc -ne 0 ]]; then exit 1
+    fi
+  fi
+fi
+
+[[ -n "$DESC" ]] && echo "[codebuddy-mas] session=${session} (${DESC})" >&2
+
+# ---- 导出隔离变量 ----
+mkdir -p "$CFG_DIR"
+export CODEBUDDY_CONFIG_DIR="$CFG_DIR"
+[[ -n "$AUTH_FILE" ]] && export CODEBUDDY_AUTH_FILE_PATH="$AUTH_FILE"
+[[ -n "$ENVIRON" ]] && export CODEBUDDY_INTERNET_ENVIRONMENT="$ENVIRON"
+unset CODEBUDDY_BASE_URL CODEBUDDY_AUTH_TOKEN CODEBUDDY_API_KEY 2>/dev/null || true
+
+if [[ -n "$AUTH_FILE" && ! -f "$AUTH_FILE" ]]; then
+  echo "[codebuddy-mas] 该会话尚无凭据文件，进入后请运行 /login 登录" >&2
+fi
+
+exec "$PKG_DIR/bin/codebuddy" "${rest[@]+"${rest[@]}"}"

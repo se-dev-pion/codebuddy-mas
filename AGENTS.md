@@ -1,0 +1,154 @@
+# AGENTS.md
+
+本文件面向在本仓库中工作的 AI 编码代理与新贡献者，说明项目结构、约定与验证方式。**本仓库默认开发语言为中文**：文档与 Git 提交信息均使用中文（英文 README 为对照版本，需与中文版同步）；提交信息同时须符合 [Conventional Commits](https://www.conventionalcommits.org/) 规范，详见 [Git 提交约定](#git-提交约定)。
+
+## 项目简介
+
+`codebuddy-mas` 是 CodeBuddy CLI（npm 包 `@tencent-ai/codebuddy-code`）的多账号会话包装器。它是一个单文件 Bash 脚本，通过环境变量把 CLI 的配置目录、凭据文件与路由环境指向指定会话，然后 `exec` 真正的 `codebuddy` 可执行文件。
+
+核心约束：**会话必须用 `-s/--session` 显式指定，没有默认会话**。这是有意的安全设计，不要添加默认会话。
+
+## 目录结构
+
+| 路径 | 说明 |
+| --- | --- |
+| `codebuddy-mas` | 全部实现，单文件 Bash 脚本，可执行 |
+| `README.md` | 中文文档（主文档） |
+| `README.en.md` | 英文文档，内容须与中文版逐节对应 |
+| `sessions.json` | 会话配置模板。**已被 `.gitignore` 忽略**，不要提交真实凭据 |
+| `LICENSE` | MIT |
+
+运行时用户配置位于 `~/.config/codebuddy/sessions.json`，可用 `CODEBUDDY_SESSIONS_FILE` 覆盖；各会话的独立配置目录位于 `~/.codebuddy-<name>`。
+
+## 常用命令
+
+```bash
+# 语法检查（macOS 自带 Bash 3.2 与系统 Bash 都要过）
+/bin/bash -n codebuddy-mas
+bash -n codebuddy-mas
+
+# 列出会话（需要已存在的 sessions.json）
+./codebuddy-mas sessions
+
+# 查看帮助 / 无参数时的行为
+./codebuddy-mas
+```
+
+仓库没有测试框架，验证靠「假 CLI + 临时配置」手动跑通（见下）。
+
+## 修改脚本时的注意事项
+
+1. **`set -euo pipefail` 是全局生效的。** 不要在 `if`/`||` 之外写 `rc=$?` 之类的赋值——`$?` 求值前若引用了未定义变量，`set -u` 会直接终止脚本。需要捕获退出码时写成：
+
+   ```bash
+   if node -e '...'; then rc=0; else rc=$?; fi
+   ```
+
+   历史上就踩过这个坑：空凭据会话本该继续启动让用户 `/login`，却因 `rc=$?` 直接退出。
+
+2. **JSON 读写统一用 `node -e`。** 不要引入 `jq` 依赖；Node.js 已是脚本的既有依赖。
+
+3. **参数解析顺序有语义。** 只有出现在任何位置参数之前的**第一个** `-s/--session` 才会被识别为会话选择，其余一律透传给 CLI。改动解析循环时保持这个行为，并同步更新 README 的「参数透传规则」。
+
+4. **凭据落盘权限固定为 `600`**（`<configDir>/auth/inline.info`）。不要放宽。
+
+5. **兼容 Bash 3.2**（macOS 自带）。避免使用 Bash 4+ 特性（关联数组、`${var,,}` 等）。
+
+6. **`add` 的凭据来源有三种**：粘贴 JSON、读取本机文件、留空占位。留空时 `credentials` 写 `null`，脚本必须继续启动 CLI，让用户 `/login` 后再 `sync` 回收。
+
+7. **内置会话判定依赖 `clientAuthFile` 字段。** 存在该字段即视为内置，`remove`/`sync` 应拒绝处理。
+
+## 验证方式
+
+不要用真实的 `~/.config/codebuddy/sessions.json` 或真实账号做测试。用环境变量隔离，并把 `CODEBUDDY_PKG_DIR` 指向一个假的 CLI：
+
+```bash
+TMP=$(mktemp -d)
+mkdir -p "$TMP/pkg/bin" "$TMP/home"
+printf '#!/usr/bin/env bash\nprintf "ARG:<%%s>\\n" "$@"\n' > "$TMP/pkg/bin/codebuddy"
+chmod +x "$TMP/pkg/bin/codebuddy"
+
+node -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({sessions:{
+  builtin:{description:"内置",configDir:process.argv[2]+"/.cb-builtin",clientAuthFile:process.argv[2]+"/auth.info",internetEnvironment:"external"},
+  inline:{description:"内联",configDir:process.argv[2]+"/.cb-inline",credentials:{auth:{accessToken:"tok"}}},
+  empty:{description:"空",configDir:process.argv[2]+"/.cb-empty",credentials:null}
+}}))' "$TMP/s.json" "$TMP/home"
+
+CODEBUDDY_PKG_DIR="$TMP/pkg" CODEBUDDY_SESSIONS_FILE="$TMP/s.json" ./codebuddy-mas -s inline
+CODEBUDDY_PKG_DIR="$TMP/pkg" CODEBUDDY_SESSIONS_FILE="$TMP/s.json" ./codebuddy-mas -s empty   # 应继续启动 CLI
+CODEBUDDY_PKG_DIR="$TMP/pkg" CODEBUDDY_SESSIONS_FILE="$TMP/s.json" ./codebuddy-mas -s inline -p hi -s empty  # 第二个 -s 应透传
+rm -rf "$TMP"
+```
+
+提交前至少确认：
+
+- [ ] `/bin/bash -n codebuddy-mas` 通过
+- [ ] `./codebuddy-mas sessions` 正常列出会话
+- [ ] 无 `-s` 时打印用法、列出会话、退出码为 `2`
+- [ ] 内联凭据会话能落盘并启动 CLI，文件权限为 `600`
+- [ ] 空凭据会话能继续启动 CLI（不退出）
+- [ ] `sync` 能把 `inline.info` 回收进 `sessions.json`
+- [ ] 内置会话 `remove` 被拒绝
+
+## 文档约定
+
+- 中文文档为主（`README.md`），英文为对照（`README.en.md`）。
+- 修改任一文档时，同步更新另一份，保持章节结构一一对应。
+- 文档中的命令、字段名、退出码必须与脚本实际行为一致；不要凭记忆写。
+- 涉及凭据的示例一律使用占位值，禁止写入真实 token。
+
+## Git 提交约定
+
+**提交信息必须符合 [Conventional Commits](https://www.conventionalcommits.org/) 规范，且正文使用中文。**
+
+格式：
+
+```text
+<type>[(<scope>)][!]: <subject>
+
+[正文：说明为什么改、怎么改、验证方式]
+
+[footer：BREAKING CHANGE / Refs 等]
+```
+
+- **type** 必填，取以下之一：
+  | type | 用途 |
+  | --- | --- |
+  | `feat` | 新功能 |
+  | `fix` | 缺陷修复 |
+  | `docs` | 仅文档变更 |
+  | `refactor` | 重构（不改变外部行为） |
+  | `perf` | 性能优化 |
+  | `test` | 测试相关 |
+  | `build` | 构建系统或依赖 |
+  | `ci` | CI 配置 |
+  | `style` | 格式调整（不影响逻辑） |
+  | `chore` | 杂项维护 |
+  | `revert` | 回退提交 |
+- **scope** 可选，小写，用括号包裹，例如 `cli`、`docs`、`deps`。
+- **subject** 使用中文，祈使式，结尾不加句号，建议不超过 50 字。
+- **正文** 空一行后书写，说明「为什么改」以及验证方式；可分段。
+- 破坏性变更：在 type/scope 后加 `!`，并在 footer 写 `BREAKING CHANGE: <说明>`。
+- 一个提交聚焦一件事；文档与脚本修复尽量分开。
+- 不要提交 `sessions.json`、`*.info`、任何真实凭据或 `~/.codebuddy-*` 下的内容。
+- 提交前用 `git status --short` 确认未误加被忽略文件。
+
+示例：
+
+```text
+fix: 修复空凭据会话无法启动 CLI 的问题
+
+set -euo pipefail 下 `rc=$?` 在变量未定义时触发 set -u 直接退出，
+导致留空占位的会话无法进入 /login 流程。改为 if/else 捕获退出码。
+
+验证：假 CLI + 临时 sessions.json，空凭据会话可正常启动。
+```
+
+```text
+feat: 添加多账号会话包装脚本与中英文文档
+
+新增单文件 Bash 包装器，通过 -s/--session 显式选择会话，
+并用环境变量隔离各账号的配置目录、凭据与路由环境。
+
+验证：假 CLI 跑通内置/内联/空凭据三种会话。
+```
