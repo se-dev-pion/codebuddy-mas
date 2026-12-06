@@ -160,7 +160,7 @@ rm -rf "$TMP"
 
 [正文：说明为什么改、怎么改、验证方式]
 
-[footer：BREAKING CHANGE / Refs 等]
+[footer：BREAKING CHANGE / Refs / Co-Authored-By 等]
 ```
 
 - **type** 必填，取以下之一：
@@ -182,6 +182,7 @@ rm -rf "$TMP"
 - **正文** 空一行后书写，说明「为什么改」以及验证方式；可分段。
 - 破坏性变更：在 type/scope 后加 `!`，并在 footer 写 `BREAKING CHANGE: <说明>`。
 - 一个提交聚焦一件事；文档与脚本修复尽量分开。
+- **提交必须标记协作者。** 每次提交都必须在 footer 中添加 `Co-Authored-By: <协作者姓名> <邮箱>`，列出所有实际参与者（含 AI 编码代理），不得省略。
 - 不要提交 `sessions.json`、`*.info`、任何真实凭据或 `~/.codebuddy-*` 下的内容。
 - 提交前用 `git status --short` 确认未误加被忽略文件。
 
@@ -194,6 +195,8 @@ set -euo pipefail 下 `rc=$?` 在变量未定义时触发 set -u 直接退出，
 导致留空占位的会话无法进入 /login 流程。改为 if/else 捕获退出码。
 
 验证：假 CLI + 临时 sessions.json，空凭据会话可正常启动。
+
+Co-Authored-By: <协作者姓名> <邮箱>
 ```
 
 ```text
@@ -203,4 +206,6 @@ feat: 添加多账号会话包装脚本与中英文文档
 并用环境变量隔离各账号的配置目录、凭据与路由环境。
 
 验证：假 CLI 跑通内置/无凭据两种会话。
+
+Co-Authored-By: <协作者姓名> <邮箱>
 ```
