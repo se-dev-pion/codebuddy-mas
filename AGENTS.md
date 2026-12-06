@@ -18,7 +18,7 @@
 | `sessions.json` | 会话配置模板。**已被 `.gitignore` 忽略**，不要提交真实凭据 |
 | `LICENSE` | MIT |
 
-运行时用户配置位于 `~/.config/codebuddy/sessions.json`，可用 `CODEBUDDY_SESSIONS_FILE` 覆盖；各会话的独立配置目录位于 `~/.codebuddy-<name>`。**配置文件或其父目录缺失时由脚本自动创建**（`ensure_sessions_file()`，预置内置 `ai`/`cn`，权限 `600`），不要改回「报错退出」，也不要让 README 要求用户手动 `mkdir`/`cp`。
+运行时用户配置位于 `~/.config/codebuddy/sessions.json`，可用 `CODEBUDDY_SESSIONS_FILE` 覆盖；各会话的独立配置目录位于 `~/.codebuddy-<name>`。**配置文件或其父目录缺失时由脚本自动创建**（`ensure_sessions_file()`，预置内置 `ai`/`cn`，权限 `600`），不要改回「报错退出」，也不要让 README 要求用户手动 `mkdir`/`cp`。输出语言的持久化设置位于 `~/.config/codebuddy/language`（可用 `CODEBUDDY_LANGUAGE_FILE` 覆盖），由 `language` 子命令写入。
 
 ## 文档分层原则
 
@@ -41,7 +41,7 @@ bash -n codebuddy-mas
 
 # 查看完整帮助（改细节后必须核对输出）
 ./codebuddy-mas help
-./codebuddy-mas -l en help    # 英文输出，改文案后两份都要核对
+./codebuddy-mas language en   # 切换为英文输出（会持久化到 ~/.config/codebuddy/language）
 
 # 列出会话（sessions.json 缺失时会自动创建）
 ./codebuddy-mas sessions
@@ -63,7 +63,7 @@ bash -n codebuddy-mas
 
 3. **参数解析顺序有语义。** 只有出现在任何位置参数之前的**第一个** `-s/--session` 才会被识别为会话选择，其余一律透传给 CLI。改动解析循环时保持这个行为，并同步更新 README 的「参数透传规则」。
 
-   `-l/--language` 不同：它在主解析循环**之前**被全局扫描并消费（支持 `-l en`、`--language en`、`--language=en`、`-len`、`-l=EN`，大小写不敏感，`zh/cn/chinese` 与 `en/english` 均识别），可出现在任意位置，且**绝不透传**给 CLI。
+   `language` 子命令与它不同：它不是全局选项，只在 `language` 作为**第一个位置参数**时被识别为子命令（`language [zh|en]`），不带参数时交互式选择；选择会写入 `~/.config/codebuddy/language`（可用 `CODEBUDDY_LANGUAGE_FILE` 覆盖），脚本启动时读取，默认中文。不要重新加回 `-l/--language` 全局选项。
 
 4. **凭据落盘权限固定为 `600`**（`<configDir>/auth/inline.info`）。不要放宽。
 
@@ -116,10 +116,10 @@ rm -rf "$TMP"
 - [ ] 空凭据会话能继续启动 CLI（不退出）
 - [ ] `sync` 能把 `inline.info` 回收进 `sessions.json`
 - [ ] 内置会话 `remove` 被拒绝
-- [ ] `./codebuddy-mas -l en help` 输出全英文且退出码为 `0`
-- [ ] `./codebuddy-mas --language=en sessions` 的标签为 `[builtin]`/`[inline]`
-- [ ] `./codebuddy-mas -l xx help` 报「不支持的语言」且退出码为 `2`
-- [ ] `./codebuddy-mas -s inline -l en -p hi` 中 `-l en` 被消费、不传给假 CLI
+- [ ] `./codebuddy-mas language en` 之后 `help`/`sessions` 输出全英文，设置写入 `~/.config/codebuddy/language`
+- [ ] `./codebuddy-mas language zh` 切回中文；不带参数的 `language` 可交互选择
+- [ ] `./codebuddy-mas language xx` 报「不支持的语言」且退出码为 `2`
+- [ ] `language` 子命令不传给假 CLI（`-s inline language en` 中的 `language` 属于透传参数）
 - [ ] 指向不存在的 `CODEBUDDY_SESSIONS_FILE` 时自动创建（含 `ai`/`cn`，权限 `600`），已存在的文件不被改动
 - [ ] 会话未配置 `configDir` 时回退到 `~/.codebuddy-<name>`，且目录自动创建
 

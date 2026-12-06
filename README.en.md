@@ -22,8 +22,8 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 - **Built-in editions**: `ai` (international) and `cn` (China) work out of the box, reusing credentials already on this machine
 - **Custom sessions**: one interactive command adds an account; credentials can be inlined, read from a file, or left empty until `/login`
 - **Credential capture**: `sync` writes the latest CLI-on-disk credentials back into `sessions.json`
-- **Full pass-through**: everything except `-s/--session` and `-l/--language` is forwarded verbatim to `codebuddy`
-- **Bilingual output**: help, prompts and errors in Chinese or English, switched with `-l/--language` (Chinese by default)
+- **Full pass-through**: everything except `-s/--session` and the subcommands is forwarded verbatim to `codebuddy`
+- **Bilingual output**: help, prompts and errors in Chinese or English, switched and persisted with the `language` subcommand (Chinese by default)
 - **Single file**: one Bash script, nothing to compile, with Node.js as the only runtime dependency (JSON handling)
 
 ## Requirements
@@ -47,9 +47,9 @@ codebuddy-mas sessions
 # 3. If your CodeBuddy package path differs from the default, set it
 export CODEBUDDY_PKG_DIR="$(npm root -g)/@tencent-ai/codebuddy-code"
 
-# 4. Switch output to English (Chinese is the default)
-codebuddy-mas -l en help                # per invocation
-alias codebuddy-mas='codebuddy-mas -l en'   # or add this to ~/.zshrc / ~/.bashrc to make it permanent
+# 4. Switch output to English (Chinese is the default; the choice is remembered)
+codebuddy-mas language en
+codebuddy-mas language            # no argument: pick interactively
 
 # 5. Daily use
 codebuddy-mas -s ai -p "summarize this project"   # one-shot question
@@ -90,10 +90,11 @@ Full details — session fields, subcommand specifics, credential sources, envir
 
 ```bash
 codebuddy-mas help           # Chinese (default)
-codebuddy-mas -l en help     # English
+codebuddy-mas language en    # switch to English for all later commands
+codebuddy-mas language       # interactive picker when no argument is given
 ```
 
-`-l/--language` can be placed anywhere; it controls the language of help, prompts and errors, and is not forwarded to CodeBuddy.
+The `language` subcommand saves the choice to `~/.config/codebuddy/language` (override with `CODEBUDDY_LANGUAGE_FILE`), and later commands reuse it. It is only recognized as a subcommand in the first position; anywhere else it is forwarded to CodeBuddy like any other argument.
 
 ## Security note
 
