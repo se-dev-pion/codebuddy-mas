@@ -169,7 +169,7 @@ usage_zh() {
   codebuddy-mas session add [-s <name>]   交互式添加自定义会话
   codebuddy-mas session remove -s <name>  删除自定义会话（含会话目录）
   codebuddy-mas session quota [-s <name>] 查询积分余量与到期时间（--json 输出 JSON）
-  codebuddy-mas ui [--lan]                 本地 Web 控制台（默认仅本机；--lan 开放局域网并启用访问令牌）
+  codebuddy-mas ui [--lan]                 本地 Web 控制台（默认仅本机；--lan 开放局域网）
   codebuddy-mas language [zh|en]          切换输出语言（无参数则交互选择，默认中文）
 示例:
   codebuddy-mas -s ai              # 国际版（www.codebuddy.ai）
@@ -190,7 +190,7 @@ Subcommands:
   codebuddy-mas session add [-s <name>]   Add a custom session interactively
   codebuddy-mas session remove -s <name>  Remove a custom session (including its directory)
   codebuddy-mas session quota [-s <name>]  Show credit remain/expiry (--json for machine output)
-  codebuddy-mas ui [--lan]                 Local web console (loopback only by default; --lan opens the LAN with an access token)
+  codebuddy-mas ui [--lan]                 Local web console (loopback only by default; --lan opens LAN access)
   codebuddy-mas language [zh|en]          Switch output language (interactive if omitted; Chinese by default)
 Examples:
   codebuddy-mas -s ai              # International (www.codebuddy.ai)
@@ -272,11 +272,10 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
 Web UI:
   codebuddy-mas ui 启动本地控制台，默认仅监听 127.0.0.1（默认端口
   5217，可用 CODEBUDDY_UI_PORT 覆盖）。加 --lan（或设 CODEBUDDY_UI_HOST）
-  时绑定所有网卡供局域网访问，并自动生成访问令牌：启动时打印带
-  ?token=… 的完整地址，局域网内无令牌的请求一律 403，本机回环豁免。
-  页面可查看各会话积分余量与到期时间、添加/删除自定义会话。数据
-  全部复用 session 子命令（含 --json），凭据与 CLI token 不会出现在
-  页面或接口响应中。局域网模式请只在可信网络使用，切勿暴露到公网。
+  时绑定所有网卡供局域网访问。当前为开发阶段，局域网模式暂无访问
+  控制，请只在可信网络使用，切勿暴露到公网。页面可查看各会话积分
+  余量、构成与到期明细，添加/删除自定义会话。数据全部复用 session
+  子命令（含 --json），凭据与 CLI token 不会出现在页面或接口响应中。
   需要与脚本同目录的 codebuddy-mas-ui.js（Node 标准库实现，无第
   三方依赖）。
 
@@ -393,14 +392,13 @@ Credit queries:
 Web UI:
   codebuddy-mas ui starts a local console bound to 127.0.0.1 by default
   (port 5217, override with CODEBUDDY_UI_PORT). With --lan (or
-  CODEBUDDY_UI_HOST) it binds all interfaces for LAN access and generates an
-  access token: the full address with ?token=… is printed at startup; LAN
-  requests without the token get 403, loopback connections are exempt.
-  The page shows each session's credit remain and expiry, and adds/removes
+  CODEBUDDY_UI_HOST) it binds all interfaces for LAN access. This is a
+  development stage: LAN mode currently has no access control — use it on
+  trusted networks only, never on the public internet. The page shows each
+  session's credit remain, composition and expiry detail, and adds/removes
   custom sessions. All data reuses the session subcommands (including
   --json); credentials and CLI tokens never appear in the page or API
-  responses. Use LAN mode only on trusted networks, never on the public
-  internet. Requires codebuddy-mas-ui.js next to this script (Node standard
+  responses. Requires codebuddy-mas-ui.js next to this script (Node standard
   library only, no third-party packages).
 
 Environment variables:
@@ -651,7 +649,14 @@ for(const a of acc){
   const sz=parseFloat((hasC?a.CycleCapacitySizePrecise:a.CapacitySizePrecise)||"0")||0;
   const end=a.CycleEndTime||"";
   if(r>0){remain+=r;total+=sz;if(end&&(!earliest||end<earliest))earliest=end}
-  packages.push({name:a.PackageName||"",remain:r,size:sz,end,status:a.Status});
+  let reason="";
+  const at=a.AccountAttributes;
+  if(Array.isArray(at)){
+    for(const t of at){
+      if(t&&t.Key==="grantReason"&&t.Value){reason=t.Value;break}
+    }
+  }
+  packages.push({name:a.PackageName||"",sub:a.SubProductName||"",start:a.CycleStartTime||"",end,remain:r,size:sz,status:a.Status,reason});
 }
 const o={session,ok:true,remain,total,earliest:earliest||null};
 if(withPkgs==="1")o.packages=packages;

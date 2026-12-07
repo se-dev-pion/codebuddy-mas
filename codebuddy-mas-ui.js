@@ -5,7 +5,6 @@
 "use strict";
 
 const http = require("http");
-const crypto = require("crypto");
 const os = require("os");
 const { spawnSync } = require("child_process");
 
@@ -18,9 +17,7 @@ const SESSIONS_FILE = argvVal("sessions-file") || "";
 const LANG = argvVal("lang") === "en" ? "en" : "zh";
 const PORT = parseInt(argvVal("port") || "5217", 10) || 5217;
 const HOST = argvVal("host") || "127.0.0.1";
-// 仅回环时不设令牌；开放局域网时生成随机令牌（本机回环访问豁免）
 const LOOPBACK_ONLY = HOST === "127.0.0.1" || HOST === "localhost" || HOST === "::1";
-const TOKEN = LOOPBACK_ONLY ? null : crypto.randomBytes(16).toString("hex");
 
 const zh = {
   title: "codebuddy-mas 控制台",
@@ -52,8 +49,15 @@ const zh = {
   remain: "合计剩余",
   total: "可用套餐总额",
   earliest: "最近到期",
+  composition: "构成（按套餐汇总，仅统计有剩余的包）",
+  detailActive: "到期明细（剩余>0，按到期时间升序）",
+  detailExhausted: "已耗尽",
   pkgName: "套餐",
+  pkgCount: "包数",
+  pkgRemainSum: "剩余合计",
+  pkgTotalSum: "总额",
   pkgRemain: "剩余",
+  progress: "进度",
   pkgEnd: "到期",
   pkgStatus: "状态",
   stActive: "生效中",
@@ -62,7 +66,7 @@ const zh = {
   queryFail: "查询失败",
   badName: "名称需以字母开头，仅含字母、数字、下划线、连字符",
   opFail: "操作失败",
-  note: "仅监听 127.0.0.1；凭据与 token 不会出现在本页面。请勿把端口转发或暴露到公网。"
+  note: "默认仅监听本机；--lan 局域网模式（开发阶段暂无访问控制）请只在可信网络使用。凭据与 token 不会出现在本页面，请勿把端口暴露到公网。"
 };
 const en = {
   title: "codebuddy-mas console",
@@ -94,8 +98,15 @@ const en = {
   remain: "Total remaining",
   total: "Active package total",
   earliest: "Earliest expiry",
+  composition: "Composition (by package, packages with remain only)",
+  detailActive: "Expiry detail (remain > 0, sorted by expiry)",
+  detailExhausted: "Exhausted",
   pkgName: "Package",
+  pkgCount: "Pkgs",
+  pkgRemainSum: "Remain",
+  pkgTotalSum: "Total",
   pkgRemain: "Remain",
+  progress: "Progress",
   pkgEnd: "Expires",
   pkgStatus: "Status",
   stActive: "active",
@@ -104,7 +115,7 @@ const en = {
   queryFail: "Query failed",
   badName: "Name must start with a letter; letters, digits, _ and - only",
   opFail: "Operation failed",
-  note: "Bound to 127.0.0.1 only; credentials and tokens never appear here. Do not forward or expose this port."
+  note: "Loopback only by default; --lan LAN mode has no access control during development — trusted networks only. Credentials and tokens never appear here; do not expose this port to the public internet."
 };
 const L = LANG === "en" ? en : zh;
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -132,9 +143,8 @@ function readBody(req, cb) {
 }
 
 // ---- 页面（单文件，无外部资源；客户端代码不使用模板字符串） ----
-function page(token) {
+function page() {
   const langJson = JSON.stringify(L).replace(/</g, "\\u003c");
-  const tokenJson = JSON.stringify(token || "").replace(/</g, "\\u003c");
   const head = '<!doctype html><html><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
     "<title>codebuddy-mas</title><style>" +
@@ -164,6 +174,8 @@ function page(token) {
     ".msg{margin-top:8px;font-size:13px}" +
     ".card{border:1px solid #e3e7ee;border-radius:8px;padding:10px 12px;margin-bottom:10px}" +
     ".kv{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;margin:6px 0}" +
+    ".bar{position:relative;display:inline-block;width:120px;height:10px;background:#e8edf3;border-radius:5px;vertical-align:middle}" +
+    ".bar-fill{display:block;height:10px;border-radius:5px;background:#2563eb}" +
     ".note{color:#66788c;font-size:12px;max-width:960px;margin:6px auto 28px;padding:0 16px}" +
     "</style></head><body>";
   const bodyStart =
@@ -181,15 +193,62 @@ function page(token) {
     "<div></div><div><button class='primary' type='submit' id='t-addbtn'></button><div class='msg' id='add-msg'></div></div>" +
     "</form></section></main>" +
     "<p class='note' id='t-note'></p>" +
-    "<script>window.L=" + langJson + ";window.TOKEN=" + tokenJson + ";</script>";
+    "<script>window.L=" + langJson + ";</script>";
   const client =
     "<script>" +
     "function $(id){return document.getElementById(id)}" +
     "function t(id,key){$(id).textContent=window.L[key]}" +
     "function stLabel(s){s=Number(s);if(s===0)return window.L.stActive;if(s===3)return window.L.stExhausted;return window.L.stOther+' '+s}" +
     "function stBadge(s){var cls=Number(s)===0?'ok':(Number(s)===3?'err':'warn');return cls}" +
+    "function cmp(a,b){return a<b?-1:(a>b?1:0)}" +
+    "function headRow(cols){var tr=document.createElement('tr');cols.forEach(function(c){tr.appendChild(el('th',null,c))});return tr}" +
+    "function pkgBar(p){var w=p.size>0?Math.round(p.remain/p.size*100):0;if(w>100)w=100;if(w<0)w=0;" +
+    "var wrap=el('span','bar');var f=document.createElement('span');f.className='bar-fill';f.style.width=w+'%';wrap.appendChild(f);return wrap}" +
+    "function pkgRow(p){var tr=document.createElement('tr');" +
+    "var td1=el('td',null,p.name||'-');if(p.reason){td1.appendChild(el('div','hint',p.reason))}tr.appendChild(td1);" +
+    "tr.appendChild(el('td',null,p.remain+'/'+p.size));" +
+    "var tdb=el('td');tdb.appendChild(pkgBar(p));tr.appendChild(tdb);" +
+    "tr.appendChild(el('td',null,p.end||'-'));" +
+    "var ts=el('td');ts.appendChild(el('span','badge '+stBadge(p.status),stLabel(p.status)));tr.appendChild(ts);" +
+    "return tr}" +
+    "function renderQuota(data){var box=$('quota-box');box.textContent='';$('sec-quota').style.display='block';" +
+    "var list=(data&&data.results)?data.results:[data];" +
+    "list.forEach(function(r){var card=el('div','card');" +
+    "var head=el('div',null,r.session||r.name||'');" +
+    "if(r.ok===false){head.appendChild(el('span','badge err',window.L.queryFail+': '+(r.error||'')));card.appendChild(head);box.appendChild(card);return}" +
+    "card.appendChild(head);" +
+    "var kv=el('div','kv');" +
+    "kv.appendChild(el('span',null,window.L.remain+': '+r.remain));" +
+    "kv.appendChild(el('span',null,window.L.total+': '+r.total));" +
+    "kv.appendChild(el('span',null,window.L.earliest+': '+(r.earliest||'-')));" +
+    "card.appendChild(kv);" +
+    "var pkgs=(r.packages||[]).slice();" +
+    "var act=pkgs.filter(function(p){return p.remain>0}).sort(function(a,b){return cmp(a.end,b.end)});" +
+    "var dead=pkgs.filter(function(p){return !(p.remain>0)}).sort(function(a,b){return cmp(a.end,b.end)});" +
+    "var comp={};act.forEach(function(p){var c=comp[p.name]||(comp[p.name]={count:0,remain:0,size:0,end:''});" +
+    "c.count++;c.remain+=p.remain;c.size+=p.size;if(!c.end||cmp(p.end,c.end)<0)c.end=p.end});" +
+    "card.appendChild(el('div','hint',window.L.composition));" +
+    "var ct=document.createElement('table');" +
+    "ct.appendChild(headRow([window.L.pkgName,window.L.pkgCount,window.L.pkgRemainSum,window.L.pkgTotalSum,window.L.earliest]));" +
+    "var cb=document.createElement('tbody');" +
+    "Object.keys(comp).forEach(function(n){var c=comp[n];var tr=document.createElement('tr');" +
+    "tr.appendChild(el('td',null,n));tr.appendChild(el('td',null,String(c.count)));" +
+    "tr.appendChild(el('td',null,String(c.remain)));tr.appendChild(el('td',null,String(c.size)));" +
+    "tr.appendChild(el('td',null,c.end||'-'));cb.appendChild(tr)});" +
+    "ct.appendChild(cb);card.appendChild(ct);" +
+    "card.appendChild(el('div','hint',window.L.detailActive+' ('+act.length+')'));" +
+    "var at=document.createElement('table');" +
+    "at.appendChild(headRow([window.L.pkgName,window.L.pkgRemain,window.L.progress,window.L.pkgEnd,window.L.pkgStatus]));" +
+    "var ab=document.createElement('tbody');act.forEach(function(p){ab.appendChild(pkgRow(p))});at.appendChild(ab);card.appendChild(at);" +
+    "if(dead.length){var d=document.createElement('details');" +
+    "d.appendChild(el('summary',null,window.L.detailExhausted+' ('+dead.length+')'));" +
+    "var dt=document.createElement('table');" +
+    "dt.appendChild(headRow([window.L.pkgName,window.L.pkgRemain,window.L.progress,window.L.pkgEnd,window.L.pkgStatus]));" +
+    "var db=document.createElement('tbody');dead.forEach(function(p){db.appendChild(pkgRow(p))});dt.appendChild(db);" +
+    "d.appendChild(dt);card.appendChild(d)}" +
+    "box.appendChild(card)})}" +
     "function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}" +
-    "function api(path,body,cb){fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','x-ui-token':window.TOKEN||''},body:body?JSON.stringify(body):undefined})" +
+    "function api(path,body,cb){fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})" +
     ".then(function(r){return r.json()}).then(function(j){cb(j)}).catch(function(e){cb({ok:false,error:String(e)})})}" +
     "function renderQuota(data){var box=$('quota-box');box.textContent='';$('sec-quota').style.display='block';" +
     "var list=(data&&data.results)?data.results:[data];" +
@@ -242,23 +301,6 @@ function page(token) {
 }
 
 const server = http.createServer((req, res) => {
-  // 局域网模式：非本机来源必须携带访问令牌（URL ?token= 或 x-ui-token 头）
-  if (TOKEN) {
-    const ra = req.socket.remoteAddress || "";
-    const local = ra === "127.0.0.1" || ra === "::1" || ra === "::ffff:127.0.0.1";
-    let provided = "";
-    try {
-      provided = new URL(req.url, "http://127.0.0.1").searchParams.get("token") || "";
-    } catch (e) {}
-    if (!provided) provided = req.headers["x-ui-token"] || "";
-    if (!local && provided !== TOKEN) {
-      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end(LANG === "en"
-        ? "403 — access token required (see the address printed at startup)\n"
-        : "403 — 需要访问令牌（见启动时打印的地址）\n");
-      return;
-    }
-  }
   let pathname;
   try {
     pathname = new URL(req.url, "http://127.0.0.1").pathname;
@@ -267,7 +309,7 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "GET" && pathname === "/") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(page(TOKEN));
+    res.end(page());
     return;
   }
   if (req.method === "GET" && pathname === "/api/state") {
@@ -334,24 +376,24 @@ server.listen(PORT, HOST, () => {
   if (LANG === "en") {
     lines.push(LOOPBACK_ONLY
       ? "[codebuddy-mas] Web console ready: http://127.0.0.1:" + PORT + "  (Ctrl+C to quit)"
-      : "[codebuddy-mas] Web console ready in LAN mode — token required (Ctrl+C to quit):");
+      : "[codebuddy-mas] Web console ready in LAN mode (no access control while in development; Ctrl+C to quit):");
   } else {
     lines.push(LOOPBACK_ONLY
       ? "[codebuddy-mas] Web 控制台已启动: http://127.0.0.1:" + PORT + "  (Ctrl+C 退出)"
-      : "[codebuddy-mas] Web 控制台已启动（局域网模式，需访问令牌；Ctrl+C 退出）：");
+      : "[codebuddy-mas] Web 控制台已启动（局域网模式，开发阶段暂无访问控制；Ctrl+C 退出）：");
   }
   if (!LOOPBACK_ONLY) {
     const ifs = os.networkInterfaces();
     for (const name of Object.keys(ifs)) {
       for (const a of ifs[name] || []) {
         if (String(a.family) === "IPv4" && !a.internal) {
-          lines.push("  http://" + a.address + ":" + PORT + "/?token=" + TOKEN);
+          lines.push("  http://" + a.address + ":" + PORT + "/");
         }
       }
     }
     lines.push(LANG === "en"
-      ? "  LAN mode: use only on trusted networks, never expose to the public internet."
-      : "  局域网模式：请只在可信网络使用，切勿暴露到公网。");
+      ? "  LAN mode: development stage, no access control yet — use only on trusted networks."
+      : "  局域网模式：开发阶段暂无访问控制，请只在可信网络使用。");
   }
   console.log(lines.join("\n"));
 });

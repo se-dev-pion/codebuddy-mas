@@ -25,7 +25,7 @@ codebuddy-mas -s work1                    # 自己添加的第三个账号
 - **额度查询**：`session quota` 查看各账号积分余量与最近到期时间（只读官网接口，支持 `--json` 机器输出）
 - **参数全透传**：除 `-s/--session` 与子命令外的所有参数原样交给 `codebuddy`
 - **双语输出**：帮助、提示与错误信息支持中英文，用 `language` 子命令切换并持久化，默认中文
-- **本地控制台**：`codebuddy-mas ui` 打开网页查看各账号积分用量、添加/删除会话（默认仅本机；`--lan` 供局域网访问并自动启用访问令牌）
+- **本地控制台**：`codebuddy-mas ui` 打开网页查看各账号积分构成与到期明细、添加/删除会话（默认仅本机；`--lan` 供局域网访问，开发阶段暂无访问控制）
 - **零依赖实现**：核心是单个 Bash 脚本，控制台是一个零依赖 Node 文件；无编译、无第三方包，仅依赖 Node.js
 
 ## 环境要求
@@ -110,7 +110,7 @@ codebuddy-mas language       # 不带参数时交互式选择语言
 
 ## 安全提示
 
-`~/.codebuddy-mas/sessions.json` 与 `~/.codebuddy-mas/sessions/` 下的凭据文件均为敏感内容。请保持 `600` 权限，且不要提交到 Git（仓库 `.gitignore` 已忽略 `sessions.json`）。Web 控制台默认仅监听本机；`--lan` 开放局域网时已自动启用访问令牌，请只在可信网络使用。
+`~/.codebuddy-mas/sessions.json` 与 `~/.codebuddy-mas/sessions/` 下的凭据文件均为敏感内容。请保持 `600` 权限，且不要提交到 Git（仓库 `.gitignore` 已忽略 `sessions.json`）。Web 控制台默认仅监听本机；`--lan` 开放局域网时当前（开发阶段）无访问控制，请只在可信网络使用。
 
 ## 许可证
 
