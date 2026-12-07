@@ -23,7 +23,7 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 - **Custom sessions**: one interactive command adds an account; each session keeps its config and credentials in its own `~/.codebuddy-mas/sessions/<name>/` directory
 - **One format**: built-in and custom sessions both reference paths via `configDir` + `clientAuthFile`; `sessions.json` holds no plaintext credentials
 - **Credit queries**: `session quota` shows each account's credit remain and earliest expiry (read-only official endpoint, `--json` for machine output)
-- **Session pools**: define pools and policies in `sessions.json` (expiring-first by default; also list order and most remain); `-s <pool>` automatically launches a member with credits — process boundary only, no request-level proxying
+- **Session pools**: define pools and policies in `sessions.json` (expiring-first by default; also list order and most remain); `-s <pool>` automatically launches a member with credits; `"relay": true` keeps one conversation across member switches — process boundary only, no request-level proxying
 - **Full pass-through**: everything except `-s/--session` and the subcommands is forwarded verbatim to `codebuddy`
 - **Bilingual output**: help, prompts and errors in Chinese or English, switched and persisted with the `language` subcommand (Chinese by default)
 - **Local console**: `codebuddy-mas ui` opens a web page to view each account's credit composition and expiry detail, and to add/remove sessions (loopback only by default; `--lan` opens LAN access, no access control during development)

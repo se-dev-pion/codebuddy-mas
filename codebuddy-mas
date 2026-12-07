@@ -178,6 +178,12 @@ m() {
     en:pool_policy_w)     printf 'policy' ;;
     zh:pool_sep)          printf ' ｜ ' ;;
     en:pool_sep)          printf ' | ' ;;
+    zh:pool_relay_info)     printf '[codebuddy-mas] 接力会话: %s\n' "$1" ;;
+    en:pool_relay_info)     printf '[codebuddy-mas] relay session: %s\n' "$1" ;;
+    zh:pool_relay_switch)   printf '自动接力: %s 额度耗尽，切换到 %s\n' "$1" "$2" ;;
+    en:pool_relay_switch)   printf 'auto relay: %s out of credits, switching to %s\n' "$1" "$2" ;;
+    zh:pool_relay_exhausted) printf '自动接力: 没有更多可用成员，停止\n' ;;
+    en:pool_relay_exhausted) printf 'auto relay: no more available members, stopping\n' ;;
     *) printf '%s\n' "$key" ;;
   esac
 }
@@ -310,6 +316,15 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   并警告。选路只在进程边界完成，不做任何请求级代理；额度数据来自
   官网用量接口（只读，见「积分查询」）。删除或调整池直接编辑
   sessions.json；session list 会列出池。
+
+  "relay": true 开启任务接力：池维护一个固定会话 UUID（保存在
+  ~/.codebuddy-mas/pool-state.json），启动时把上次成员的会话记录
+  迁移到当前成员并自动恢复，中途额度耗尽后重新运行同一命令即可继
+  续同一任务；-p 非交互任务在配额类错误退出时自动换成员重试（按
+  策略偏好顺序，封顶成员数）。想开始新任务可显式传 --session-id
+  （原样透传给 CLI）开始新会话。会话记录经实测不含账号绑定字段，
+  迁移即复制文件；国内↔国内已实测互通，跨国际/国内端因模型阵列
+  不同可能需要显式 --model。
 
 Web UI:
   codebuddy-mas ui 启动本地控制台，默认仅监听 127.0.0.1（默认端口
@@ -450,6 +465,19 @@ Session pools:
   process boundary — there is no request-level proxying. Quota data comes
   from the official usage endpoint (read-only, see "Credit queries"). Edit
   sessions.json to add or remove pools; session list shows them.
+
+  "relay": true enables task relay: the pool keeps a fixed session UUID
+  (stored in ~/.codebuddy-mas/pool-state.json); on launch the previous
+  member's session transcript is migrated to the current member and
+  resumed automatically, so re-running the same command after a mid-task
+  quota exhaustion continues the same task. Non-interactive -p tasks
+  retry on quota-pattern exits automatically (in policy-preference
+  order, capped at the member count). To start a new task, pass
+  --session-id explicitly (forwarded verbatim) for a fresh conversation.
+  Transcripts were verified to contain no account-bound fields —
+  migration is a file copy; domestic↔domestic is verified end to end,
+  while cross international/domestic may need an explicit --model due
+  to differing model lineups.
 
 Web UI:
   codebuddy-mas ui starts a local console bound to 127.0.0.1 by default
@@ -1259,17 +1287,21 @@ if [[ ! -f "$SESSIONS_FILE" ]]; then
 fi
 
 # 会话池：-s 名称先匹配会话，未命中再匹配池；按策略与额度选一个成员启动
+pool_name=""
+pool_relay=0
 pool_raw=$(node -e '
 const fs=require("fs");
 const [p,name]=process.argv.slice(1);
 const c=JSON.parse(fs.readFileSync(p,"utf8"));
 const v=(c.pools||{})[name];
 if(!v)process.exit(1);
-process.stdout.write(((v.members||[]).join("\t"))+"\n"+(v.policy||"expiry"));
+process.stdout.write(((v.members||[]).join("\t"))+"\n"+(v.policy||"expiry")+"\n"+(v.relay===true?"1":"0"));
 ' "$SESSIONS_FILE" "$session") || pool_raw=""
 if [[ -n "$pool_raw" ]]; then
+  pool_name="$session"
   pool_members_line="$(sed -n '1p' <<<"$pool_raw")"
   pool_policy="$(sed -n '2p' <<<"$pool_raw")"
+  pool_relay="$(sed -n '3p' <<<"$pool_raw")"
   pool_members_list=()
   for pm in $pool_members_line; do pool_members_list+=("$pm"); done
   case "$pool_policy" in
@@ -1309,13 +1341,14 @@ if(parts.length)process.stdout.write(parts.join("\n")+"\n");
   fi
   pquota=$(mktemp "${TMPDIR:-/tmp}/cbmas-quota.XXXXXX")
   pstatus=$(mktemp "${TMPDIR:-/tmp}/cbmas-pool.XXXXXX")
+  porder=$(mktemp "${TMPDIR:-/tmp}/cbmas-pool.XXXXXX")
   : > "$pquota"
   while IFS=$'\t' read -r pm pauth penv; do
     quota_one "$pm" "$pauth" "$penv" compact 1 "" >> "$pquota" || true
   done <<< "$pool_rows"
   chosen=$(node -e '
 const fs=require("fs");
-const [policy,membersLine,qfile,sfile]=process.argv.slice(1);
+const [policy,membersLine,qfile,sfile,pfile]=process.argv.slice(1);
 const members=membersLine.split("\t").filter(Boolean);
 const rows=fs.readFileSync(qfile,"utf8").split("\n").filter(l=>l.trim()).map(l=>{try{return JSON.parse(l)}catch(e){return {session:"",ok:false,error:"bad_response"}}});
 const status=[];const valid=[];
@@ -1341,8 +1374,11 @@ if(valid.length){
 }else{
   for(const m of members){const r=rows.find(x=>x.session===m);if(r){chosen=m;break}}
 }
+const pref=valid.map(v=>v.m);
+for(const m of members){if(!pref.includes(m))pref.push(m)}
+fs.writeFileSync(pfile,pref.join("\n")+"\n");
 process.stdout.write(chosen);
-' "$pool_policy" "$pool_members_line" "$pquota" "$pstatus")
+' "$pool_policy" "$pool_members_line" "$pquota" "$pstatus" "$porder")
   while IFS=$'\t' read -r pm pkind pextra pextra2; do
     [[ -z "$pm" ]] && continue
     if [[ "$pkind" == "ok" ]]; then
@@ -1363,13 +1399,41 @@ process.stdout.write(chosen);
   if ! grep -q $'\tok\t' "$pstatus" 2>/dev/null; then
     m pool_fallback "$session" "$chosen" >&2
   fi
-  rm -f "$pquota" "$pstatus"
+  pool_pref=()
+  if [[ -f "$porder" ]]; then
+    while IFS= read -r pm; do
+      [[ -n "$pm" ]] && pool_pref+=("$pm")
+    done < "$porder"
+  fi
+  rm -f "$pquota" "$pstatus" "$porder"
   m pool_using "$session" "$chosen" "$pool_policy" >&2
   session="$chosen"
 fi
 
-unknown_prefix=$(mn unknown_prefix "$session")
-metadata=$(node -e '
+# 会话池接力：读取/初始化接力会话 UUID 与上次活跃成员
+pool_state_file="$MAS_DIR/pool-state.json"
+pool_relay_uuid=""
+relay_prev_member=""
+if [[ "$pool_relay" == "1" ]]; then
+  st=$(node -e '
+const fs=require("fs");
+const [file,pool]=process.argv.slice(1);
+let v=null;
+try{v=JSON.parse(fs.readFileSync(file,"utf8")).pools[pool]}catch(e){}
+if(v&&typeof v.session==="string")process.stdout.write(v.session+"\n"+(v.member||""));
+' "$pool_state_file" "$pool_name") || st=""
+  if [[ -n "$st" ]]; then
+    pool_relay_uuid="$(sed -n '1p' <<<"$st")"
+    relay_prev_member="$(sed -n '2p' <<<"$st")"
+  fi
+  if [[ -z "$pool_relay_uuid" ]]; then
+    pool_relay_uuid=$(node -e 'process.stdout.write(require("crypto").randomBytes(16).toString("hex"))')
+  fi
+  m pool_relay_info "$pool_relay_uuid" >&2
+fi
+
+session_meta_lookup() {
+  node -e '
 const fs=require("fs"),os=require("os"),path=require("path");
 const [file,name,prefix,sdir]=process.argv.slice(1);
 const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
@@ -1384,7 +1448,35 @@ console.log(ex(v.clientAuthFile)||"");
 console.log(v.internetEnvironment||"");
 console.log(v.description||"");
 console.log(custom?"1":"0");
-' "$SESSIONS_FILE" "$session" "$unknown_prefix" "$SESSIONS_DIR") || exit 1
+' "$SESSIONS_FILE" "$1" "$2" "$SESSIONS_DIR"
+}
+
+pool_relay_migrate() {
+  # $1=源 configDir $2=目标 configDir $3=会话 uuid
+  local code="${PWD#/}"; code="${code//\//-}"
+  local src="$1/projects/$code/$3.jsonl" dst="$2/projects/$code/$3.jsonl"
+  [[ -f "$src" ]] || return 0
+  mkdir -p "$(dirname "$dst")" 2>/dev/null || return 0
+  if [[ ! -f "$dst" || "$src" -nt "$dst" ]]; then cp -f "$src" "$dst" 2>/dev/null || true; fi
+}
+
+pool_state_write() {
+  # $1=池名 $2=会话 uuid $3=成员
+  node -e '
+const fs=require("fs"),path=require("path");
+const [file,pool,session,member]=process.argv.slice(1);
+let s={};
+try{s=JSON.parse(fs.readFileSync(file,"utf8"))}catch(e){}
+if(typeof s!=="object"||!s||Array.isArray(s))s={};
+s.pools=s.pools||{};
+s.pools[pool]={session,member};
+fs.mkdirSync(path.dirname(file),{recursive:true});
+fs.writeFileSync(file,JSON.stringify(s,null,2)+"\n",{mode:0o600});
+' "$pool_state_file" "$1" "$2" "$3"
+}
+
+unknown_prefix=$(mn unknown_prefix "$session")
+metadata=$(session_meta_lookup "$session" "$unknown_prefix") || exit 1
 
 CFG_DIR=$(sed -n '1p' <<<"$metadata")
 CLIENT_AUTH=$(sed -n '2p' <<<"$metadata")
@@ -1416,4 +1508,112 @@ if [[ -n "$AUTH_FILE" && ! -f "$AUTH_FILE" ]]; then
   m no_auth_file >&2
 fi
 
-exec "$PKG_DIR/bin/codebuddy" "${rest[@]+"${rest[@]}"}"
+# 会话池接力：状态落盘与恢复参数注入
+run_args=("${rest[@]+"${rest[@]}"}")
+if [[ "$pool_relay" == "1" ]]; then
+  code_dir="${PWD#/}"; code_dir="${code_dir//\//-}"
+  if [[ -n "$relay_prev_member" && "$relay_prev_member" != "$session" ]]; then
+    prev_cfg=$(node -e '
+const fs=require("fs"),os=require("os"),path=require("path");
+const [file,name]=process.argv.slice(1);
+const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
+try{
+  const v=JSON.parse(fs.readFileSync(file,"utf8")).sessions[name];
+  if(v&&v.configDir)process.stdout.write(ex(v.configDir));
+}catch(e){}
+' "$SESSIONS_FILE" "$relay_prev_member") || prev_cfg=""
+    if [[ -n "$prev_cfg" ]]; then
+      pool_relay_migrate "$prev_cfg" "$CFG_DIR" "$pool_relay_uuid"
+    fi
+  fi
+  relay_tfile="$CFG_DIR/projects/$code_dir/$pool_relay_uuid.jsonl"
+  user_resume=0
+  if [[ ${#run_args[@]} -gt 0 ]]; then
+    for ra in "${run_args[@]}"; do
+      case "$ra" in
+        -r|--resume|-c|--continue|--session-id|--fork-session) user_resume=1 ;;
+      esac
+    done
+  fi
+  if [[ "$user_resume" == "0" ]]; then
+    if [[ -f "$relay_tfile" ]]; then
+      run_args+=("-r" "$pool_relay_uuid")
+    else
+      run_args+=("--session-id" "$pool_relay_uuid")
+    fi
+  fi
+  pool_state_write "$pool_name" "$pool_relay_uuid" "$session"
+fi
+
+# -p 非交互 + 接力池：配额类错误退出时自动换成员重试
+if [[ "$pool_relay" == "1" ]]; then
+  run_print=0
+  if [[ ${#run_args[@]} -gt 0 ]]; then
+    for ra in "${run_args[@]}"; do
+      if [[ "$ra" == "-p" || "$ra" == "--print" ]]; then run_print=1; fi
+    done
+  fi
+  if [[ "$run_print" == "1" ]]; then
+    out_f=$(mktemp "${TMPDIR:-/tmp}/cbmas-pool.XXXXXX")
+    err_f=$(mktemp "${TMPDIR:-/tmp}/cbmas-pool.XXXXXX")
+    rc=0
+    tried_list=" $session "
+    while true; do
+      if "$PKG_DIR/bin/codebuddy" ${run_args[@]+"${run_args[@]}"} 2>"$err_f" | tee "$out_f"; then
+        rc=0
+        break
+      else
+        rc=${PIPESTATUS[0]}
+      fi
+      if cat "$out_f" "$err_f" 2>/dev/null | grep -qiE '429|rate[ _-]?limit|quota|insufficient|配额|额度|积分不足|余额不足'; then
+        next=""
+        for cand in ${pool_pref[@]+"${pool_pref[@]}"}; do
+          case "$tried_list" in *" $cand "*) ;; *) next="$cand"; break ;; esac
+        done
+        if [[ -z "$next" ]]; then
+          m pool_relay_exhausted >&2
+          break
+        fi
+        m pool_relay_switch "$session" "$next" >&2
+        nmeta=$(session_meta_lookup "$next" "$(mn unknown_prefix "$next")") || { tried_list="$tried_list$next "; continue; }
+        ncfg="$(sed -n '1p' <<<"$nmeta")"
+        if [[ -z "$ncfg" ]]; then ncfg="$HOME/.codebuddy-$next"; fi
+        pool_relay_migrate "$CFG_DIR" "$ncfg" "$pool_relay_uuid"
+        CFG_DIR="$ncfg"
+        nauth="$(sed -n '2p' <<<"$nmeta")"
+        nenv="$(sed -n '3p' <<<"$nmeta")"
+        ndesc="$(sed -n '4p' <<<"$nmeta")"
+        ncustom="$(sed -n '5p' <<<"$nmeta")"
+        AUTH_FILE="$nauth"
+        if [[ -n "$AUTH_FILE" && "$ncustom" == "1" ]]; then
+          mkdir -p "$(dirname "$AUTH_FILE")"
+        fi
+        [[ -n "$ndesc" ]] && echo "[codebuddy-mas] session=${next} (${ndesc})" >&2
+        mkdir -p "$CFG_DIR"
+        export CODEBUDDY_CONFIG_DIR="$CFG_DIR"
+        [[ -n "$AUTH_FILE" ]] && export CODEBUDDY_AUTH_FILE_PATH="$AUTH_FILE"
+        [[ -n "$nenv" ]] && export CODEBUDDY_INTERNET_ENVIRONMENT="$nenv"
+        relay_tfile="$CFG_DIR/projects/$code_dir/$pool_relay_uuid.jsonl"
+        run_args=(${rest[@]+"${rest[@]}"})
+        if [[ "$user_resume" == "0" ]]; then
+          if [[ -f "$relay_tfile" ]]; then
+            run_args+=("-r" "$pool_relay_uuid")
+          else
+            run_args+=("--session-id" "$pool_relay_uuid")
+          fi
+        fi
+        session="$next"
+        tried_list="$tried_list$next "
+        pool_state_write "$pool_name" "$pool_relay_uuid" "$session"
+        continue
+      else
+        [[ -s "$err_f" ]] && cat "$err_f" >&2
+        break
+      fi
+    done
+    rm -f "$out_f" "$err_f"
+    exit "$rc"
+  fi
+fi
+
+exec "$PKG_DIR/bin/codebuddy" "${run_args[@]+"${run_args[@]}"}"

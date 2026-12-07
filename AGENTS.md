@@ -142,6 +142,8 @@ rm -rf "$TMP"
 - [ ] `-s 池名` 先会话后池：order/remain/expiry 策略选路；无凭据/查询失败/剩余≤0/成员缺失逐条提示；全部不可用回退第一个成员并警告；空池或成员全缺失 rc=1
 - [ ] `session list`/`list --json`/UI 会话表显示池（`[池]` 徽章、成员与策略）；`session quota -s 池名` 输出每成员；UI 池的积分按钮聚合每成员 detail
 - [ ] 池选路只在进程边界：无请求级代理、无 BASE_URL/token 注入
+- [ ] `relay: true` 的池：首次启动注入 `--session-id`；换成员启动时转录迁移（源成员 configDir → 目标成员 configDir 同路径）并注入 `-r`；用户自带 resume 参数时不注入；状态写入 pool-state.json（600）
+- [ ] relay 池的 `-p` 任务：配额类错误（429/quota/额度等特征）退出时按偏好顺序自动换成员重试并封顶成员数；非配额错误原样退出；状态最终成员正确
 - [ ] `-s x session quota` 中的 `quota` 属于透传参数，不被识别为子命令
 - [ ] `codebuddy-mas ui` 默认仅监听 `127.0.0.1`（`ss -tln` 核对）；缺同目录 `codebuddy-mas-ui.js` 时报错且 rc=1
 - [ ] `ui --lan`（或 `CODEBUDDY_UI_HOST`）监听 `0.0.0.0`；当前开发阶段无访问控制，仅限可信网络验证
@@ -170,7 +172,7 @@ rm -rf "$TMP"
 
 README 的「开发计划」章节记录了四个后续方向，当前版本均未实现：会话级模型选择持久化；把整个工具重构为 npm 发布的 CLI 以支持 Windows（明确不新增原生 Windows 入口）；Paseo Provider 插件（让 Paseo 发现并调度本工具管理的多账号会话）；多账号模型路由组（同名模型归组、组内智能切换与故障回退——与已实现的账号级会话池互补，仍只在包装层/进程边界实现，不做请求级代理）。除非用户明确要求，不要提前实现这些功能，也不要在帮助或文档里把它们写成已有能力。
 
-会话池与额度感知调度**已实现**（详见 `codebuddy-mas help` 的「会话池」章节）：pools 定义在 sessions.json 的 "pools" 键，`-s` 先会话后池，策略 expiry（默认）/order/remain 基于官网额度数据选成员，选路只在进程边界。其设计边界是长期约束：**绝不引入请求级代理或令牌改写**（多账号在请求层跳转有封号风险）；额度接口不可用时选路必须容错降级。
+会话池与额度感知调度**已实现**（详见 `codebuddy-mas help` 的「会话池」章节）：pools 定义在 sessions.json 的 "pools" 键，`-s` 先会话后池，策略 expiry（默认）/order/remain 基于官网额度数据选成员，选路只在进程边界。`"relay": true` 开启任务接力：池在 ~/.codebuddy-mas/pool-state.json 维护固定会话 UUID 与上次活跃成员，启动时把转录（projects/<cwd编码>/<uuid>.jsonl，实测不含账号绑定字段）复制到新成员 configDir 并自动注入 `-r`；-p 非交互任务在配额类错误退出时按偏好顺序自动换成员重试（封顶成员数）。设计边界是长期约束：**绝不引入请求级代理或令牌改写**（多账号在请求层跳转有封号风险）；额度接口不可用时选路必须容错降级。
 
 积分查询接口已实测可用（2026-12，只读）：`POST https://www.workbuddy.cn/billing/meter/get-user-resource`（国际站为 `www.workbuddy.ai`），`Authorization: Bearer <clientAuthFile 里的 accessToken>`，站点由会话的 `internetEnvironment` 决定（internal→国内 / external→国际）。响应 `data.Response.Data.Accounts[]` 的 `CycleCapacityRemainPrecise`（本周期余量）、`CycleEndTime`（到期时间）、`Status`（0=生效，3=耗尽）即调度所需字段。该接口属官网页面接口而非公开 API，可能变动，实现时必须容错降级。
 
