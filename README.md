@@ -25,7 +25,8 @@ codebuddy-mas -s work1                    # 自己添加的第三个账号
 - **额度查询**：`session quota` 查看各账号积分余量与最近到期时间（只读官网接口，支持 `--json` 机器输出）
 - **参数全透传**：除 `-s/--session` 与子命令外的所有参数原样交给 `codebuddy`
 - **双语输出**：帮助、提示与错误信息支持中英文，用 `language` 子命令切换并持久化，默认中文
-- **单文件实现**：一个 Bash 脚本，无编译，仅依赖 Node.js 读写 JSON
+- **本地控制台**：`codebuddy-mas ui` 打开网页查看各账号积分用量、添加/删除会话（仅监听本机，凭据不上页面）
+- **零依赖实现**：核心是单个 Bash 脚本，控制台是一个零依赖 Node 文件；无编译、无第三方包，仅依赖 Node.js
 
 ## 环境要求
 
@@ -54,6 +55,7 @@ codebuddy-mas -s cn                     # 交互式界面
 codebuddy-mas session add               # 新增自定义账号
 codebuddy-mas session remove -s work1   # 删除自定义账号（含会话目录）
 codebuddy-mas session quota             # 查看各账号积分余量与到期时间
+codebuddy-mas ui                        # 本地 Web 控制台（127.0.0.1:5217）
 codebuddy-mas language en               # 切换到英文输出（默认中文）
 ```
 

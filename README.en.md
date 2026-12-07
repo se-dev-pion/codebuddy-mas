@@ -25,7 +25,8 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 - **Credit queries**: `session quota` shows each account's credit remain and earliest expiry (read-only official endpoint, `--json` for machine output)
 - **Full pass-through**: everything except `-s/--session` and the subcommands is forwarded verbatim to `codebuddy`
 - **Bilingual output**: help, prompts and errors in Chinese or English, switched and persisted with the `language` subcommand (Chinese by default)
-- **Single file**: one Bash script, nothing to compile, with Node.js as the only runtime dependency (JSON handling)
+- **Local console**: `codebuddy-mas ui` opens a web page to view each account's credit usage and to add/remove sessions (localhost-only, no credentials shown)
+- **Zero-dependency build**: the core is a single Bash script and the console is a dependency-free Node file; nothing to compile, no third-party packages, Node.js is the only runtime dependency
 
 ## Requirements
 
@@ -58,6 +59,7 @@ codebuddy-mas -s cn                     # interactive session
 codebuddy-mas session add               # add a custom account
 codebuddy-mas session remove -s work1   # remove a custom account (with its directory)
 codebuddy-mas session quota             # show credit remain and expiry per account
+codebuddy-mas ui                        # local web console (127.0.0.1:5217)
 ```
 
 ## Session configuration

@@ -148,6 +148,8 @@ m() {
     en:quota_col_expiry) printf 'earliest expiry' ;;
     zh:quota_dash)     printf '-' ;;
     en:quota_dash)     printf '-' ;;
+    zh:err_ui_missing) printf '错误: 未找到 %s，Web UI 不可用\n' "$1" ;;
+    en:err_ui_missing) printf 'Error: %s not found; the web UI is unavailable\n' "$1" ;;
     *) printf '%s\n' "$key" ;;
   esac
 }
@@ -165,6 +167,7 @@ usage_zh() {
   codebuddy-mas session add [-s <name>]   交互式添加自定义会话
   codebuddy-mas session remove -s <name>  删除自定义会话（含会话目录）
   codebuddy-mas session quota [-s <name>] 查询积分余量与到期时间（--json 输出 JSON）
+  codebuddy-mas ui                        打开本地 Web 控制台（127.0.0.1，默认端口 5217）
   codebuddy-mas language [zh|en]          切换输出语言（无参数则交互选择，默认中文）
 示例:
   codebuddy-mas -s ai              # 国际版（www.codebuddy.ai）
@@ -185,6 +188,7 @@ Subcommands:
   codebuddy-mas session add [-s <name>]   Add a custom session interactively
   codebuddy-mas session remove -s <name>  Remove a custom session (including its directory)
   codebuddy-mas session quota [-s <name>]  Show credit remain/expiry (--json for machine output)
+  codebuddy-mas ui                        Open the local web console (127.0.0.1, port 5217 by default)
   codebuddy-mas language [zh|en]          Switch output language (interactive if omitted; Chinese by default)
 Examples:
   codebuddy-mas -s ai              # International (www.codebuddy.ai)
@@ -217,6 +221,7 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   session add [-s <name>]            交互式添加自定义会话
   session remove -s <name>           删除自定义会话及其会话目录（仅限本工具管理的会话）
   session quota [-s <name>] [--json] 查询积分余量与最近到期时间（无 -s 列出全部）
+  ui                                 启动本地 Web 控制台（见下方「Web UI」）
   language [zh|en]                   切换输出语言并持久化：无参数时交互选择，带参数直接切换
 
 输出语言:
@@ -262,6 +267,14 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   返回 401 通常是登录已过期，进入该会话执行 /login 后重试。
   --json 输出机器可读 JSON（供 UI 与脚本调用）；凭据与 token 不会出现在任何输出中。
 
+Web UI:
+  codebuddy-mas ui 启动本地控制台，仅监听 127.0.0.1（默认端口 5217，
+  可用 CODEBUDDY_UI_PORT 覆盖）。页面可查看各会话积分余量与到期时间、
+  添加/删除自定义会话。数据全部复用 session 子命令（含 --json），
+  凭据与 token 不会出现在页面或接口响应中；请勿将端口转发或暴露到
+  公网。需要与脚本同目录的 codebuddy-mas-ui.js（Node 标准库实现，
+  无第三方依赖）。
+
 环境变量:
   CODEBUDDY_PKG_DIR                CodeBuddy 包目录
                                    （默认自动探测 PATH 上 codebuddy 所在包目录）
@@ -271,6 +284,7 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   CODEBUDDY_CONFIG_DIR             由脚本导出给 CLI：当前会话配置目录
   CODEBUDDY_AUTH_FILE_PATH         由脚本导出给 CLI：当前会话凭据文件
   CODEBUDDY_INTERNET_ENVIRONMENT   由脚本导出给 CLI：external / internal
+  CODEBUDDY_UI_PORT                Web UI 端口（默认 5217）
 
 参数透传:
   只有出现在位置参数之前的第一个 -s/--session 会被识别为会话选择，
@@ -315,6 +329,7 @@ Subcommands:
   session add [-s <name>]            Add a custom session interactively
   session remove -s <name>           Remove a custom session and its directory (managed sessions only)
   session quota [-s <name>] [--json] Show credit remain and earliest expiry (all sessions without -s)
+  ui                                 Start the local web console (see "Web UI" below)
   language [zh|en]                   Switch and persist the output language: interactive
                                      without an argument, direct with one
 
@@ -369,6 +384,15 @@ Credit queries:
   --json prints machine-readable JSON (for the UI and scripts); credentials and
   tokens never appear in any output.
 
+Web UI:
+  codebuddy-mas ui starts a local console bound to 127.0.0.1 only (port 5217
+  by default, override with CODEBUDDY_UI_PORT). The page shows each session's
+  credit remain and expiry, and adds/removes custom sessions. All data reuses
+  the session subcommands (including --json); credentials and tokens never
+  appear in the page or API responses. Do not forward or expose the port to
+  the public internet. Requires codebuddy-mas-ui.js next to this script
+  (Node standard library only, no third-party packages).
+
 Environment variables:
   CODEBUDDY_PKG_DIR                CodeBuddy package directory
                                    (default: auto-detect the package that owns codebuddy on PATH)
@@ -378,6 +402,7 @@ Environment variables:
   CODEBUDDY_CONFIG_DIR             Exported by the script to the CLI: current session config dir
   CODEBUDDY_AUTH_FILE_PATH         Exported by the script to the CLI: current session credential file
   CODEBUDDY_INTERNET_ENVIRONMENT   Exported by the script to the CLI: external / internal
+  CODEBUDDY_UI_PORT                Web UI port (default 5217)
 
 Argument passing:
   Only the first -s/--session appearing before any positional argument selects the
@@ -735,6 +760,7 @@ if [[ $# -gt 0 ]]; then
   case "$1" in
     help|-h|--help) subcmd="help"; shift ;;
     language)       subcmd="language"; shift ;;
+    ui)             subcmd="ui"; shift ;;
     session)
       shift
       [[ $# -gt 0 ]] || { m err_session_action >&2; exit 2; }
@@ -869,6 +895,20 @@ if [[ "$subcmd" == "language" ]]; then
   if [[ "$LANG_CODE" == "en" ]]; then lang_label="en (English)"; else lang_label="zh（中文）"; fi
   m lang_set "$lang_label"
   exit 0
+fi
+
+if [[ "$subcmd" == "ui" ]]; then
+  ui_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+  ui_js="$ui_dir/codebuddy-mas-ui.js"
+  if [[ ! -f "$ui_js" ]]; then
+    m err_ui_missing "$ui_js" >&2
+    exit 1
+  fi
+  exec node "$ui_js" \
+    --script "$ui_dir/codebuddy-mas" \
+    --sessions-file "$SESSIONS_FILE" \
+    --lang "$LANG_CODE" \
+    --port "${CODEBUDDY_UI_PORT:-5217}"
 fi
 
 if [[ "$subcmd" == "session" && "$action" == "add" ]]; then

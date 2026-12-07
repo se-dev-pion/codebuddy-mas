@@ -12,7 +12,8 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| `codebuddy-mas` | 全部实现，单文件 Bash 脚本，可执行 |
+| `codebuddy-mas` | 核心实现，单文件 Bash 脚本，可执行 |
+| `codebuddy-mas-ui.js` | 本地 Web 控制台（`codebuddy-mas ui` 启动）。Node 标准库实现，零第三方依赖；仅监听 `127.0.0.1`，数据复用 session 子命令，凭据与 token 不出现在页面或接口响应中，不要加公网监听或引入构建步骤 |
 | `README.md` | 中文文档（主文档），只保留功能概要与最小使用指南 |
 | `README.en.md` | 英文文档，内容须与中文版逐节对应 |
 | `sessions.json` | 会话配置模板。**已被 `.gitignore` 忽略**，不要提交真实凭据 |
@@ -45,6 +46,9 @@ bash -n codebuddy-mas
 
 # 列出会话（sessions.json 缺失时会自动创建）
 ./codebuddy-mas session list
+
+# 本地 Web 控制台（127.0.0.1:5217，需同目录的 codebuddy-mas-ui.js）
+./codebuddy-mas ui
 ```
 
 仓库没有测试框架，验证靠「假 CLI + 临时配置」手动跑通（见下）。
@@ -136,6 +140,9 @@ rm -rf "$TMP"
 - [ ] `session quota` 无 `-s` 列出全部；部分会话失败时继续查其余、rc=1，全部成功 rc=0
 - [ ] `session quota --json` 输出合法 JSON，任何输出（含错误对象）都不含 token
 - [ ] `-s x session quota` 中的 `quota` 属于透传参数，不被识别为子命令
+- [ ] `codebuddy-mas ui` 仅监听 `127.0.0.1`（`ss -tln` 核对），缺同目录 `codebuddy-mas-ui.js` 时报错且 rc=1
+- [ ] UI 的 add/remove 走 `session add/remove` 子命令：目录与凭据规则一致（`600`、`sessions.json` 无明文、remove 连目录清理）
+- [ ] UI 的 quota 接口返回与 `session quota --json` 相同结构，任何响应不含 token
 - [ ] 裸 `session`、`session <未知动作>` 均报错且退出码为 `2`；`sessions`/`add`/`remove` 不再是子命令（走缺 `-s` 用法错误，rc=2）
 - [ ] `-s builtin session list` 中的 `session` 属于透传参数，不被识别为子命令
 - [ ] `./codebuddy-mas language en` 之后 `help`/`session list` 输出全英文，设置写入 `~/.codebuddy-mas/settings.json`
