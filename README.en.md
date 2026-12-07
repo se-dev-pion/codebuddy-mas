@@ -104,6 +104,7 @@ The `language` subcommand saves the choice to the `language` field of `~/.codebu
 These are future directions and are not available in the current release.
 
 - **Persistent per-session model selection**: Remember each session's last model, reuse it when `--model` is omitted, let explicit arguments win, and keep pass-through and config backward compatible.
+- **Session pools with quota-aware scheduling**: Bundle multiple sessions into a pool (selected with `-s <pool>`); the wrapper queries each account's credit balance and expiry via the official usage endpoint (read-only) and launches a member by policy; when one account runs out, it automatically switches to the next member at the process boundary. Everything stays on the CLI's official auth and models — **no request-level proxying**: hopping between accounts at the request layer risks account bans.
 - **Windows support**: Instead of adding a native Windows entry point, refactor the project into an npm-published CLI tool with one entry point for session management, language switching and argument pass-through on macOS, Linux and Windows.
 
 ## Security note

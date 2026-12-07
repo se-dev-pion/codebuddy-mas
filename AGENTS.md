@@ -88,7 +88,7 @@ bash -n codebuddy-mas
 
 ## 验证方式
 
-不要用真实的 `~/.codebuddy-mas/sessions.json`、`~/.config/codebuddy/` 或真实账号做测试。用临时 `HOME` 与 `CODEBUDDY_MAS_HOME` 隔离，并把 `CODEBUDDY_PKG_DIR` 指向一个假的 CLI：
+不要用真实的 `~/.codebuddy-mas/sessions.json`、`~/.config/codebuddy/` 或真实账号做测试。用临时 `HOME` 与 `CODEBUDDY_MAS_HOME` 隔离，并把 `CODEBUDDY_PKG_DIR` 指向一个假的 CLI。注意未显式指定时脚本会自动探测 PATH 上的 `codebuddy` 所在包目录，探测失败才回退硬编码的历史 nvm 路径，因此测试时必须显式覆盖该变量、避免误碰真实 CLI：
 
 ```bash
 TMP=$(mktemp -d)
@@ -148,6 +148,12 @@ rm -rf "$TMP"
 - 文档中的命令、字段名、退出码必须与脚本实际行为一致；不要凭记忆写。
 - README 保持精简（功能概要 + 最小使用指南）；细节写入 `full_help()`，见[文档分层原则](#文档分层原则)。
 - 涉及凭据的示例一律使用占位值，禁止写入真实 token。
+
+## 开发计划
+
+README 的「开发计划」章节记录了三个后续方向，当前版本均未实现：会话级模型选择持久化；会话池与额度感知调度（在进程边界换号，明确不做请求级代理——多账号在请求层跳转有封号风险）；把整个工具重构为 npm 发布的 CLI 以支持 Windows（明确不新增原生 Windows 入口）。除非用户明确要求，不要提前实现这些功能，也不要在帮助或文档里把它们写成已有能力。
+
+积分查询接口已实测可用（2026-12，只读）：`POST https://www.workbuddy.cn/billing/meter/get-user-resource`（国际站为 `www.workbuddy.ai`），`Authorization: Bearer <clientAuthFile 里的 accessToken>`，站点由会话的 `internetEnvironment` 决定（internal→国内 / external→国际）。响应 `data.Response.Data.Accounts[]` 的 `CycleCapacityRemainPrecise`（本周期余量）、`CycleEndTime`（到期时间）、`Status`（0=生效，3=耗尽）即调度所需字段。该接口属官网页面接口而非公开 API，可能变动，实现时必须容错降级。
 
 ## Git 提交约定
 
