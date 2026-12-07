@@ -22,6 +22,7 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 - **Built-in editions**: `ai` (international) and `cn` (China) work out of the box, reusing credentials already on this machine
 - **Custom sessions**: one interactive command adds an account; each session keeps its config and credentials in its own `~/.codebuddy-mas/sessions/<name>/` directory
 - **One format**: built-in and custom sessions both reference paths via `configDir` + `clientAuthFile`; `sessions.json` holds no plaintext credentials
+- **Credit queries**: `session quota` shows each account's credit remain and earliest expiry (read-only official endpoint, `--json` for machine output)
 - **Full pass-through**: everything except `-s/--session` and the subcommands is forwarded verbatim to `codebuddy`
 - **Bilingual output**: help, prompts and errors in Chinese or English, switched and persisted with the `language` subcommand (Chinese by default)
 - **Single file**: one Bash script, nothing to compile, with Node.js as the only runtime dependency (JSON handling)
@@ -56,6 +57,7 @@ codebuddy-mas -s ai -p "summarize this project"   # one-shot question
 codebuddy-mas -s cn                     # interactive session
 codebuddy-mas session add               # add a custom account
 codebuddy-mas session remove -s work1   # remove a custom account (with its directory)
+codebuddy-mas session quota             # show credit remain and expiry per account
 ```
 
 ## Session configuration

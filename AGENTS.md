@@ -63,7 +63,7 @@ bash -n codebuddy-mas
 
 3. **参数解析顺序有语义。** 只有出现在任何位置参数之前的**第一个** `-s/--session` 才会被识别为会话选择，其余一律透传给 CLI。改动解析循环时保持这个行为，并同步更新 README 的「参数透传规则」。
 
-   子命令的识别范围同理：`help`、`session`、`language` 只在**第一个位置参数**时被识别。`session` 后必须紧跟 `add`/`remove`/`list`，裸 `session` 与未知动作都按用法错误退出（`rc=2`），不要加回 `sessions`/`add`/`remove` 这类顶层子命令。
+   子命令的识别范围同理：`help`、`session`、`language` 只在**第一个位置参数**时被识别。`session` 后必须紧跟 `add`/`remove`/`list`/`quota`，裸 `session` 与未知动作都按用法错误退出（`rc=2`），不要加回 `sessions`/`add`/`remove` 这类顶层子命令。
 
    `language` 子命令与它不同：它不是全局选项，只在 `language` 作为**第一个位置参数**时被识别为子命令（`language [zh|en]`），不带参数时交互式选择；选择会写入 `~/.codebuddy-mas/settings.json` 的 `language` 字段（可用 `CODEBUDDY_SETTINGS_FILE` 覆盖），脚本启动时读取，默认中文。不要重新加回 `-l/--language` 全局选项。
 
@@ -130,6 +130,12 @@ rm -rf "$TMP"
 - [ ] `session add` 后会话目录为 `~/.codebuddy-mas/sessions/<name>`，凭据在 `auth/inline.info`（权限 `600`），`sessions.json` 中无明文
 - [ ] 非本工具管理的会话 `session remove` 被拒绝；自定义会话 `session remove` 删除条目并清理会话目录
 - [ ] `session list` 的 `[内置]/[自定义]` 标签正确
+- [ ] `session list --json` 输出合法 JSON（含 name/description/custom）
+- [ ] `session quota -s <无凭据会话>` 报缺少凭据、rc=1，不发起网络请求
+- [ ] `session quota -s <不存在会话>` 报会话不存在、rc=1
+- [ ] `session quota` 无 `-s` 列出全部；部分会话失败时继续查其余、rc=1，全部成功 rc=0
+- [ ] `session quota --json` 输出合法 JSON，任何输出（含错误对象）都不含 token
+- [ ] `-s x session quota` 中的 `quota` 属于透传参数，不被识别为子命令
 - [ ] 裸 `session`、`session <未知动作>` 均报错且退出码为 `2`；`sessions`/`add`/`remove` 不再是子命令（走缺 `-s` 用法错误，rc=2）
 - [ ] `-s builtin session list` 中的 `session` 属于透传参数，不被识别为子命令
 - [ ] `./codebuddy-mas language en` 之后 `help`/`session list` 输出全英文，设置写入 `~/.codebuddy-mas/settings.json`

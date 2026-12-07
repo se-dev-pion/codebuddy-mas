@@ -22,6 +22,7 @@ codebuddy-mas -s work1                    # 自己添加的第三个账号
 - **内置双版本**：开箱即用的 `ai`（国际版）与 `cn`（国内版），复用本机客户端已登录的凭据
 - **自定义会话**：一条交互式命令新增账号，每个会话在 `~/.codebuddy-mas/sessions/<name>/` 下独立存放配置与凭据
 - **格式统一**：内置与自定义会话都用 `configDir` + `clientAuthFile` 引用路径，`sessions.json` 不保存明文凭据
+- **额度查询**：`session quota` 查看各账号积分余量与最近到期时间（只读官网接口，支持 `--json` 机器输出）
 - **参数全透传**：除 `-s/--session` 与子命令外的所有参数原样交给 `codebuddy`
 - **双语输出**：帮助、提示与错误信息支持中英文，用 `language` 子命令切换并持久化，默认中文
 - **单文件实现**：一个 Bash 脚本，无编译，仅依赖 Node.js 读写 JSON
@@ -52,6 +53,7 @@ codebuddy-mas -s ai -p "总结这个项目"    # 一次性提问
 codebuddy-mas -s cn                     # 交互式界面
 codebuddy-mas session add               # 新增自定义账号
 codebuddy-mas session remove -s work1   # 删除自定义账号（含会话目录）
+codebuddy-mas session quota             # 查看各账号积分余量与到期时间
 codebuddy-mas language en               # 切换到英文输出（默认中文）
 ```
 

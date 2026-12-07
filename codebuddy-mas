@@ -100,10 +100,10 @@ m() {
     en:unknown_prefix)     printf 'Error: no session "%s" in sessions.json; available: ' "$1" ;;
     zh:no_auth_file)       printf '[codebuddy-mas] 该会话尚无凭据文件，进入后请运行 /login 登录\n' ;;
     en:no_auth_file)       printf '[codebuddy-mas] This session has no credential file yet; run /login after entering the CLI\n' ;;
-    zh:err_session_action) printf '错误: session 子命令需要 add、remove 或 list\n' ;;
-    en:err_session_action) printf 'Error: the session subcommand requires add, remove or list\n' ;;
-    zh:err_session_bad_action) printf '错误: 未知的 session 子命令: %s（可用: add, remove, list）\n' "$1" ;;
-    en:err_session_bad_action) printf 'Error: unknown session subcommand: %s (available: add, remove, list)\n' "$1" ;;
+    zh:err_session_action) printf '错误: session 子命令需要 add、remove、list 或 quota\n' ;;
+    en:err_session_action) printf 'Error: the session subcommand requires add, remove, list or quota\n' ;;
+    zh:err_session_bad_action) printf '错误: 未知的 session 子命令: %s（可用: add, remove, list, quota）\n' "$1" ;;
+    en:err_session_bad_action) printf 'Error: unknown session subcommand: %s (available: add, remove, list, quota)\n' "$1" ;;
     zh:err_lang_invalid)   printf '错误: 不支持的语言: %s（可用: zh, en）\n' "$1" ;;
     en:err_lang_invalid)   printf 'Error: unsupported language: %s (available: zh, en)\n' "$1" ;;
     zh:err_lang_extra)     printf '错误: language 子命令最多接受一个参数\n' ;;
@@ -118,6 +118,36 @@ m() {
     en:lang_set)           printf 'Output language switched to: %s\n' "$1" ;;
     zh:err_lang_save)      printf '错误: 无法保存语言设置: %s\n' "$1" ;;
     en:err_lang_save)      printf 'Error: cannot save the language setting: %s\n' "$1" ;;
+    zh:quota_querying)     printf '[codebuddy-mas] 查询积分: %s\n' "$1" ;;
+    en:quota_querying)     printf '[codebuddy-mas] Querying credits: %s\n' "$1" ;;
+    zh:quota_no_cred)      printf '错误: 会话 "%s" 缺少凭据文件，无法查询积分\n' "$1" ;;
+    en:quota_no_cred)      printf 'Error: session "%s" has no credential file to query\n' "$1" ;;
+    zh:quota_no_token)     printf '错误: 凭据文件中没有 accessToken: %s\n' "$1" ;;
+    en:quota_no_token)     printf 'Error: no accessToken in the credential file: %s\n' "$1" ;;
+    zh:err_quota_query)    printf '错误: 积分查询失败: %s\n' "$1" ;;
+    en:err_quota_query)    printf 'Error: credit query failed: %s\n' "$1" ;;
+    zh:quota_hint_relogin) printf '提示: 返回 401 通常是登录已过期，进入该会话执行 /login 后重试\n' ;;
+    en:quota_hint_relogin) printf 'Hint: HTTP 401 usually means the login expired; enter the session and run /login, then retry\n' ;;
+    zh:quota_none)         printf 'sessions.json 中没有会话\n' ;;
+    en:quota_none)         printf 'No sessions in sessions.json\n' ;;
+    zh:quota_status_active)    printf '生效中' ;;
+    en:quota_status_active)    printf 'active' ;;
+    zh:quota_status_exhausted) printf '已耗尽' ;;
+    en:quota_status_exhausted) printf 'exhausted' ;;
+    zh:quota_status_other)     printf '状态%s' "$1" ;;
+    en:quota_status_other)     printf 'status %s' "$1" ;;
+    zh:quota_pkg)      printf '  - %s ｜ 剩余 %s/%s ｜ 到期 %s ｜ %s\n' "$1" "$2" "$3" "$4" "$5" ;;
+    en:quota_pkg)      printf '  - %s | remain %s/%s | expires %s | %s\n' "$1" "$2" "$3" "$4" "$5" ;;
+    zh:quota_summary)  printf '合计剩余 %s ｜ 可用套餐总额 %s ｜ 最近到期 %s\n' "$1" "$2" "$3" ;;
+    en:quota_summary)  printf 'Total remaining %s | active package total %s | earliest expiry %s\n' "$1" "$2" "$3" ;;
+    zh:quota_line)     printf '  %s %s %s %s ｜ %s %s\n' "$1" "$2" "$3" "$4" "$5" "$6" ;;
+    en:quota_line)     printf '  %s %s %s %s | %s %s\n' "$1" "$2" "$3" "$4" "$5" "$6" ;;
+    zh:quota_col_remain) printf '剩余' ;;
+    en:quota_col_remain) printf 'remain' ;;
+    zh:quota_col_expiry) printf '最近到期' ;;
+    en:quota_col_expiry) printf 'earliest expiry' ;;
+    zh:quota_dash)     printf '-' ;;
+    en:quota_dash)     printf '-' ;;
     *) printf '%s\n' "$key" ;;
   esac
 }
@@ -134,6 +164,7 @@ usage_zh() {
   codebuddy-mas session list              列出会话
   codebuddy-mas session add [-s <name>]   交互式添加自定义会话
   codebuddy-mas session remove -s <name>  删除自定义会话（含会话目录）
+  codebuddy-mas session quota [-s <name>] 查询积分余量与到期时间（--json 输出 JSON）
   codebuddy-mas language [zh|en]          切换输出语言（无参数则交互选择，默认中文）
 示例:
   codebuddy-mas -s ai              # 国际版（www.codebuddy.ai）
@@ -153,6 +184,7 @@ Subcommands:
   codebuddy-mas session list              List sessions
   codebuddy-mas session add [-s <name>]   Add a custom session interactively
   codebuddy-mas session remove -s <name>  Remove a custom session (including its directory)
+  codebuddy-mas session quota [-s <name>]  Show credit remain/expiry (--json for machine output)
   codebuddy-mas language [zh|en]          Switch output language (interactive if omitted; Chinese by default)
 Examples:
   codebuddy-mas -s ai              # International (www.codebuddy.ai)
@@ -181,10 +213,11 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
 
 子命令:
   help                             显示本帮助
-  session list                     列出所有会话
-  session add [-s <name>]          交互式添加自定义会话
-  session remove -s <name>         删除自定义会话及其会话目录（仅限本工具管理的会话）
-  language [zh|en]                 切换输出语言并持久化：无参数时交互选择，带参数直接切换
+  session list [--json]              列出所有会话（--json 输出 JSON）
+  session add [-s <name>]            交互式添加自定义会话
+  session remove -s <name>           删除自定义会话及其会话目录（仅限本工具管理的会话）
+  session quota [-s <name>] [--json] 查询积分余量与最近到期时间（无 -s 列出全部）
+  language [zh|en]                   切换输出语言并持久化：无参数时交互选择，带参数直接切换
 
 输出语言:
   默认为中文，language 子命令的选择会保存到 ~/.codebuddy-mas/settings.json，
@@ -220,6 +253,15 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   2) 读取本机凭据文件（加密凭据 $wbEncrypted 不支持，CLI 解不开）
   3) 留空 → 进入 CLI 执行 /login，凭据由 CLI 直接写入会话目录
 
+积分查询:
+  session quota 读取会话凭据中的 accessToken，调用官网用量接口（只读）
+  查询各积分套餐的余量与到期时间。站点由 internetEnvironment 决定:
+    external → https://www.workbuddy.ai，internal → https://www.workbuddy.cn，
+    未配置时先试国内站、失败再试国际站。
+  该接口属官网页面接口而非公开 API，可能变动；查询失败不影响其它功能，
+  返回 401 通常是登录已过期，进入该会话执行 /login 后重试。
+  --json 输出机器可读 JSON（供 UI 与脚本调用）；凭据与 token 不会出现在任何输出中。
+
 环境变量:
   CODEBUDDY_PKG_DIR                CodeBuddy 包目录
                                    （默认自动探测 PATH 上 codebuddy 所在包目录）
@@ -242,6 +284,8 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   codebuddy-mas session add -s work1
   codebuddy-mas -s work1 --model gpt-5.5 -p hi
   codebuddy-mas session remove -s work1
+  codebuddy-mas session quota
+  codebuddy-mas session quota -s cn
   codebuddy-mas language en
 
 退出码:
@@ -267,11 +311,12 @@ Options:
 
 Subcommands:
   help                             Show this help
-  session list                     List all sessions
-  session add [-s <name>]          Add a custom session interactively
-  session remove -s <name>         Remove a custom session and its directory (managed sessions only)
-  language [zh|en]                 Switch and persist the output language: interactive
-                                   without an argument, direct with one
+  session list [--json]              List all sessions (--json prints JSON)
+  session add [-s <name>]            Add a custom session interactively
+  session remove -s <name>           Remove a custom session and its directory (managed sessions only)
+  session quota [-s <name>] [--json] Show credit remain and earliest expiry (all sessions without -s)
+  language [zh|en]                   Switch and persist the output language: interactive
+                                     without an argument, direct with one
 
 Output language:
   Chinese by default. The choice made with the language subcommand is saved to
@@ -312,6 +357,18 @@ Credential sources (chosen during add):
   3) Leave empty → enter the CLI and run /login; the CLI writes credentials into
      the session directory directly
 
+Credit queries:
+  session quota reads the accessToken from the session's credential file and calls
+  the official usage endpoint (read-only) for each credit package's remaining
+  amount and expiry. The site follows internetEnvironment:
+    external → https://www.workbuddy.ai, internal → https://www.workbuddy.cn;
+  when unset, the China site is tried first, then the international one.
+  The endpoint backs the website, not a public API, and may change; a failed
+  query affects nothing else. HTTP 401 usually means the login expired — run
+  /login in the session and retry.
+  --json prints machine-readable JSON (for the UI and scripts); credentials and
+  tokens never appear in any output.
+
 Environment variables:
   CODEBUDDY_PKG_DIR                CodeBuddy package directory
                                    (default: auto-detect the package that owns codebuddy on PATH)
@@ -334,6 +391,8 @@ Examples:
   codebuddy-mas session add -s work1
   codebuddy-mas -s work1 --model gpt-5.5 -p hi
   codebuddy-mas session remove -s work1
+  codebuddy-mas session quota
+  codebuddy-mas session quota -s cn
   codebuddy-mas language en
 
 Exit codes:
@@ -400,6 +459,22 @@ for(const [n,v] of Object.entries(c.sessions||{}))
 ' "$SESSIONS_FILE" "$label_builtin" "$label_custom" "$SESSIONS_DIR"
 }
 
+list_sessions_json() {
+  ensure_sessions_file || return 1
+  node -e '
+const fs=require("fs"),os=require("os"),path=require("path");
+const [p,sdir]=process.argv.slice(1);
+const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
+const base=path.resolve(sdir)+path.sep;
+const c=JSON.parse(fs.readFileSync(p,"utf8"));
+const rows=Object.entries(c.sessions||{}).map(([n,v])=>{
+  const d=ex(v.configDir)||"";
+  return {name:n,description:v.description||"",custom:d!==""&&path.resolve(d).startsWith(base)};
+});
+process.stdout.write(JSON.stringify({sessions:rows},null,2)+"\n");
+' "$SESSIONS_FILE" "$SESSIONS_DIR"
+}
+
 set_lang() {
   local v lc
   v="$1"
@@ -431,6 +506,229 @@ fs.chmodSync(file,0o600);
   fi
 }
 
+# ---------- session quota：官网用量接口只读查询 ----------
+quota_token() {
+  node -e '
+const fs=require("fs");
+const raw=fs.readFileSync(process.argv[1],"utf8");
+let token="";
+try{
+  const walk=o=>{
+    if(!o||typeof o!=="object"||token)return;
+    for(const k of Object.keys(o)){
+      const v=o[k];
+      if(k==="accessToken"&&typeof v==="string"&&v.length>20){token=v;return}
+      walk(v);
+    }
+  };
+  walk(JSON.parse(raw));
+}catch(e){}
+if(!token){
+  const m=raw.match(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/);
+  if(m)token=m[0];
+}
+process.stdout.write(token);
+' "$1"
+}
+
+quota_fetch() {
+  # $1=apiBase $2=token $3=outfile；写入 "<HTTP状态>\n<响应体>"，状态<400 返回 0
+  node -e '
+const https=require("https"),fs=require("fs");
+const [base,token,out]=process.argv.slice(1);
+const body=JSON.stringify({
+  PageNumber:1,PageSize:200,ProductCode:"p_tcaca",Status:[0,3],
+  OnlyValidPeriod:true,
+  PackageCodes:["TCACA_code_008_cfWoLwvjU4","TCACA_code_009_0XmEQc2xOf","TCACA_code_038_OhvqZtiPKr","TCACA_code_007_nzdH5h4Nl0","TCACA_code_028_NtpWi0jzXs","TCACA_code_029_6wCGEWquYy","TCACA_code_030_BjSt89qTvr"],
+  NeedInUsage:true
+});
+function finish(code,text){
+  try{fs.writeFileSync(out,code+"\n"+text)}catch(e){process.exit(2)}
+  process.exit(code<400?0:1);
+}
+const u=new URL(base+"/billing/meter/get-user-resource");
+const req=https.request(u,{method:"POST",timeout:15000,headers:{
+  "authorization":"Bearer "+token,
+  "accept":"application/json, text/plain, */*",
+  "content-type":"application/json",
+  "content-length":Buffer.byteLength(body),
+  "origin":base,
+  "referer":base+"/profile/plans-usage",
+  "x-client-platform":"web",
+  "user-agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
+}},res=>{
+  const chunks=[];
+  res.on("data",c=>chunks.push(c));
+  res.on("end",()=>finish(res.statusCode,Buffer.concat(chunks).toString("utf8")));
+  res.on("error",()=>finish(599,""));
+});
+req.on("timeout",()=>req.destroy());
+req.on("error",()=>finish(599,""));
+req.end(body);
+' "$1" "$2" "$3"
+}
+
+quota_parse() {
+  # 输出 TSV 行：名称\t剩余\t总量\t到期\t状态；末行 SUMMARY
+  node -e '
+const fs=require("fs");
+const raw=fs.readFileSync(process.argv[1],"utf8");
+const nl=raw.indexOf("\n");
+let j=null;
+try{j=JSON.parse(raw.slice(nl+1))}catch(e){}
+const root=j&&j.data&&j.data.Response&&j.data.Response.Data;
+if(!root){process.stdout.write("BADRESP\n");process.exit(0)}
+const acc=root.Accounts||[];
+const rows=[];let remain=0,total=0,earliest="";
+for(const a of acc){
+  const hasC=a.CycleCapacityRemainPrecise!=null&&a.CycleCapacitySizePrecise!=null;
+  const r=parseFloat((hasC?a.CycleCapacityRemainPrecise:a.CapacityRemainPrecise)||"0")||0;
+  const sz=parseFloat((hasC?a.CycleCapacitySizePrecise:a.CapacitySizePrecise)||"0")||0;
+  const end=a.CycleEndTime||"";
+  if(r>0){remain+=r;total+=sz;if(end&&(!earliest||end<earliest))earliest=end}
+  rows.push([a.PackageName||"-",String(r),String(sz),end||"-",String(a.Status)].join("\t"));
+}
+rows.push(["SUMMARY",String(remain),String(total),earliest||"-"].join("\t"));
+process.stdout.write(rows.join("\n")+"\n");
+' "$1"
+}
+
+quota_json() {
+  # $1=outfile $2=会话名 $3=是否含套餐明细(1/0)
+  node -e '
+const fs=require("fs");
+const [file,session,withPkgs]=process.argv.slice(1);
+const raw=fs.readFileSync(file,"utf8");
+const nl=raw.indexOf("\n");
+let j=null;
+try{j=JSON.parse(raw.slice(nl+1))}catch(e){}
+const root=j&&j.data&&j.data.Response&&j.data.Response.Data;
+if(!root){
+  process.stdout.write(JSON.stringify({session,ok:false,error:"bad_response"})+"\n");
+  process.exit(0);
+}
+const acc=root.Accounts||[];
+const packages=[];let remain=0,total=0,earliest="";
+for(const a of acc){
+  const hasC=a.CycleCapacityRemainPrecise!=null&&a.CycleCapacitySizePrecise!=null;
+  const r=parseFloat((hasC?a.CycleCapacityRemainPrecise:a.CapacityRemainPrecise)||"0")||0;
+  const sz=parseFloat((hasC?a.CycleCapacitySizePrecise:a.CapacitySizePrecise)||"0")||0;
+  const end=a.CycleEndTime||"";
+  if(r>0){remain+=r;total+=sz;if(end&&(!earliest||end<earliest))earliest=end}
+  packages.push({name:a.PackageName||"",remain:r,size:sz,end,status:a.Status});
+}
+const o={session,ok:true,remain,total,earliest:earliest||null};
+if(withPkgs==="1")o.packages=packages;
+process.stdout.write(JSON.stringify(o)+"\n");
+' "$1" "$2" "$3"
+}
+
+quota_one() {
+  # $1=会话名 $2=clientAuthFile $3=internetEnvironment
+  # $4=text 风格 detail|compact（JSON 模式下 detail 含套餐明细）
+  # $5=JSON 输出(1/0) $6=内置/自定义标签（compact 文本用）
+  local qname="$1" qauth="$2" qenv="$3" qstyle="$4" qjson="${5:-0}" qlabel="${6:-}"
+  qauth="${qauth/#\~/$HOME}"
+  if [[ -z "$qauth" || ! -f "$qauth" ]]; then
+    if [[ "$qjson" == "1" ]]; then
+      node -e 'const[s]=process.argv.slice(1);process.stdout.write(JSON.stringify({session:s,ok:false,error:"no_credentials"})+"\n")' "$qname"
+    else
+      m quota_no_cred "$qname" >&2
+    fi
+    return 1
+  fi
+  local qtoken
+  qtoken=$(quota_token "$qauth")
+  if [[ -z "$qtoken" ]]; then
+    if [[ "$qjson" == "1" ]]; then
+      node -e 'const[s]=process.argv.slice(1);process.stdout.write(JSON.stringify({session:s,ok:false,error:"no_token"})+"\n")' "$qname"
+    else
+      m quota_no_token "$qauth" >&2
+    fi
+    return 1
+  fi
+  local qbase qother
+  case "$qenv" in
+    internal) qbase="https://www.workbuddy.cn"; qother="https://www.workbuddy.ai" ;;
+    external) qbase="https://www.workbuddy.ai"; qother="https://www.workbuddy.cn" ;;
+    *)        qbase="https://www.workbuddy.cn"; qother="https://www.workbuddy.ai" ;;
+  esac
+  if [[ "$qjson" != "1" ]]; then m quota_querying "$qname" >&2; fi
+  local qout
+  qout=$(mktemp "${TMPDIR:-/tmp}/cbmas-quota.XXXXXX") || qout=""
+  if [[ -z "$qout" ]]; then
+    if [[ "$qjson" == "1" ]]; then
+      node -e 'const[s]=process.argv.slice(1);process.stdout.write(JSON.stringify({session:s,ok:false,error:"io_error"})+"\n")' "$qname"
+    else
+      m err_quota_query "$qname" >&2
+    fi
+    return 1
+  fi
+  local qfail=""
+  if ! quota_fetch "$qbase" "$qtoken" "$qout"; then
+    local qcode
+    qcode="$(head -n 1 "$qout" 2>/dev/null || printf '599')"
+    if [[ "$qenv" == "internal" || "$qenv" == "external" || "$qcode" == "401" ]]; then
+      qfail="http_${qcode:-599}"
+    elif quota_fetch "$qother" "$qtoken" "$qout"; then
+      qfail=""
+    else
+      local qcode2
+      qcode2="$(head -n 1 "$qout" 2>/dev/null || printf '599')"
+      qfail="http_${qcode2:-599}"
+    fi
+  fi
+  if [[ -n "$qfail" ]]; then
+    rm -f "$qout"
+    if [[ "$qjson" == "1" ]]; then
+      node -e 'const[s,e]=process.argv.slice(1);process.stdout.write(JSON.stringify({session:s,ok:false,error:e})+"\n")' "$qname" "$qfail"
+    else
+      m err_quota_query "$qname" >&2
+      if [[ "$qfail" == "http_401" ]]; then m quota_hint_relogin >&2; fi
+    fi
+    return 1
+  fi
+  if [[ "$qjson" == "1" ]]; then
+    local withpkgs="0"
+    if [[ "$qstyle" == "detail" ]]; then withpkgs="1"; fi
+    quota_json "$qout" "$qname" "$withpkgs"
+    rm -f "$qout"
+    return 0
+  fi
+  local parsed
+  parsed=$(quota_parse "$qout")
+  if [[ -z "$parsed" || "$(head -n 1 <<<"$parsed")" == "BADRESP" ]]; then
+    rm -f "$qout"
+    m err_quota_query "$qname" >&2
+    return 1
+  fi
+  if [[ "$qstyle" == "detail" ]]; then
+    local pname r sz endcode stcode stl
+    local remain="" total="" earliest=""
+    while IFS=$'\t' read -r pname r sz endcode stcode; do
+      if [[ "$pname" == "SUMMARY" ]]; then
+        remain="$r"; total="$sz"; earliest="$endcode"
+        continue
+      fi
+      if [[ "$stcode" == "0" ]]; then
+        stl=$(m quota_status_active)
+      elif [[ "$stcode" == "3" ]]; then
+        stl=$(m quota_status_exhausted)
+      else
+        stl=$(m quota_status_other "$stcode")
+      fi
+      m quota_pkg "$pname" "$r" "$sz" "$endcode" "$stl"
+    done <<< "$parsed"
+    m quota_summary "${remain:-0}" "${total:-0}" "${earliest:--}"
+  else
+    local remain total earliest
+    IFS=$'\t' read -r _ remain total earliest <<< "$(tail -n 1 <<<"$parsed")"
+    m quota_line "$(printf '%-16s' "$qname")" "$qlabel" "$(m quota_col_remain)" "${remain:-0}" "$(m quota_col_expiry)" "${earliest:--}"
+  fi
+  rm -f "$qout"
+  return 0
+}
+
 subcmd=""
 action=""
 if [[ $# -gt 0 ]]; then
@@ -442,7 +740,7 @@ if [[ $# -gt 0 ]]; then
       [[ $# -gt 0 ]] || { m err_session_action >&2; exit 2; }
       action="$1"; shift
       case "$action" in
-        add|remove|list) subcmd="session" ;;
+        add|remove|list|quota) subcmd="session" ;;
         *) m err_session_bad_action "$action" >&2; exit 2 ;;
       esac ;;
   esac
@@ -453,7 +751,102 @@ if [[ "$subcmd" == "help" ]]; then
 fi
 
 if [[ "$subcmd" == "session" && "$action" == "list" ]]; then
-  list_sessions; exit 0
+  if [[ "${1:-}" == "--json" ]]; then
+    list_sessions_json
+  else
+    list_sessions
+  fi
+  exit 0
+fi
+
+if [[ "$subcmd" == "session" && "$action" == "quota" ]]; then
+  ensure_sessions_file || exit 1
+  qsession=""
+  json_mode=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -s|--session)
+        [[ $# -ge 2 ]] || { m need_name "$1" >&2; exit 2; }
+        qsession="$2"; shift 2 ;;
+      --session=*)
+        qsession="${1#--session=}"; shift ;;
+      --json)
+        json_mode=1; shift ;;
+      *)
+        shift ;;
+    esac
+  done
+
+  if [[ -n "$qsession" ]]; then
+    qmeta=$(node -e '
+const fs=require("fs"),os=require("os"),path=require("path");
+const [p,name]=process.argv.slice(1);
+const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
+const c=JSON.parse(fs.readFileSync(p,"utf8"));
+const v=(c.sessions||{})[name];
+if(!v)process.exit(1);
+process.stdout.write((ex(v.clientAuthFile)||"")+"\n"+(v.internetEnvironment||"")+"\n");
+' "$SESSIONS_FILE" "$qsession") || { m err_session_missing "$qsession" >&2; exit 1; }
+    qauth="$(sed -n '1p' <<<"$qmeta")"
+    qenv="$(sed -n '2p' <<<"$qmeta")"
+    if quota_one "$qsession" "$qauth" "$qenv" detail "$json_mode" ""; then
+      exit 0
+    else
+      exit 1
+    fi
+  fi
+
+  lab_built="[内置] "
+  lab_cust="[自定义] "
+  if [[ "$LANG_CODE" == "en" ]]; then
+    lab_built="[builtin] "
+    lab_cust="[custom] "
+  fi
+  qrows=$(node -e '
+const fs=require("fs"),os=require("os"),path=require("path");
+const [p,sdir]=process.argv.slice(1);
+const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
+const base=path.resolve(sdir)+path.sep;
+const c=JSON.parse(fs.readFileSync(p,"utf8"));
+const parts=[];
+const es=Object.entries(c.sessions||{});
+for(const [n,v] of es){
+  const d=ex(v.configDir)||"";
+  const custom=(d!==""&&path.resolve(d).startsWith(base))?"1":"0";
+  parts.push([n,ex(v.clientAuthFile)||"",v.internetEnvironment||"",custom].join("\t"));
+}
+if(parts.length)process.stdout.write(parts.join("\n")+"\n");
+' "$SESSIONS_FILE" "$SESSIONS_DIR")
+  if [[ -z "$qrows" ]]; then
+    if [[ "$json_mode" == "1" ]]; then
+      printf '{"results":[]}\n'
+    else
+      m quota_none >&2
+    fi
+    exit 0
+  fi
+  qfailed=0
+  if [[ "$json_mode" == "1" ]]; then
+    qjsonfile=$(mktemp "${TMPDIR:-/tmp}/cbmas-quota.XXXXXX")
+    : > "$qjsonfile"
+    while IFS=$'\t' read -r sname sauth senv scustom; do
+      quota_one "$sname" "$sauth" "$senv" compact 1 "" >> "$qjsonfile" || qfailed=1
+    done <<< "$qrows"
+    node -e '
+const fs=require("fs");
+const lines=fs.readFileSync(process.argv[1],"utf8").split("\n").filter(l=>l.trim()!=="");
+const results=lines.map(l=>{try{return JSON.parse(l)}catch(e){return {ok:false,error:"bad_response"}}});
+process.stdout.write(JSON.stringify({results},null,2)+"\n");
+' "$qjsonfile"
+    rm -f "$qjsonfile"
+  else
+    while IFS=$'\t' read -r sname sauth senv scustom; do
+      qlabel="$lab_built"
+      if [[ "$scustom" == "1" ]]; then qlabel="$lab_cust"; fi
+      quota_one "$sname" "$sauth" "$senv" compact 0 "$qlabel" || qfailed=1
+    done <<< "$qrows"
+  fi
+  exit "$qfailed"
 fi
 
 if [[ "$subcmd" == "language" ]]; then
