@@ -13,7 +13,7 @@
 | 路径 | 说明 |
 | --- | --- |
 | `codebuddy-mas` | 核心实现，单文件 Bash 脚本，可执行 |
-| `codebuddy-mas-ui.js` | 本地 Web 控制台（`codebuddy-mas ui` 启动）。Node 标准库实现，零第三方依赖；仅监听 `127.0.0.1`，数据复用 session 子命令，凭据与 token 不出现在页面或接口响应中，不要加公网监听或引入构建步骤 |
+| `codebuddy-mas-ui.js` | 本地 Web 控制台（`codebuddy-mas ui` 启动）。Node 标准库实现，零第三方依赖；默认仅监听 `127.0.0.1`，`ui --lan`/`CODEBUDDY_UI_HOST` 开放局域网时必须生成随机访问令牌（非回环请求无令牌 403，回环豁免），数据复用 session 子命令，凭据与 token 不出现在页面或接口响应中，不要默认公网监听或引入构建步骤 |
 | `README.md` | 中文文档（主文档），只保留功能概要与最小使用指南 |
 | `README.en.md` | 英文文档，内容须与中文版逐节对应 |
 | `sessions.json` | 会话配置模板。**已被 `.gitignore` 忽略**，不要提交真实凭据 |
@@ -140,7 +140,8 @@ rm -rf "$TMP"
 - [ ] `session quota` 无 `-s` 列出全部；部分会话失败时继续查其余、rc=1，全部成功 rc=0
 - [ ] `session quota --json` 输出合法 JSON，任何输出（含错误对象）都不含 token
 - [ ] `-s x session quota` 中的 `quota` 属于透传参数，不被识别为子命令
-- [ ] `codebuddy-mas ui` 仅监听 `127.0.0.1`（`ss -tln` 核对），缺同目录 `codebuddy-mas-ui.js` 时报错且 rc=1
+- [ ] `codebuddy-mas ui` 默认仅监听 `127.0.0.1`（`ss -tln` 核对）且无需令牌；缺同目录 `codebuddy-mas-ui.js` 时报错且 rc=1
+- [ ] `ui --lan`（或 `CODEBUDDY_UI_HOST`）监听 `0.0.0.0` 并生成随机令牌：非回环来源无令牌 403、带令牌（URL `?token=` 或 `x-ui-token` 头）200、回环豁免不校验令牌
 - [ ] UI 的 add/remove 走 `session add/remove` 子命令：目录与凭据规则一致（`600`、`sessions.json` 无明文、remove 连目录清理）
 - [ ] UI 的 quota 接口返回与 `session quota --json` 相同结构，任何响应不含 token
 - [ ] 裸 `session`、`session <未知动作>` 均报错且退出码为 `2`；`sessions`/`add`/`remove` 不再是子命令（走缺 `-s` 用法错误，rc=2）

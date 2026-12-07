@@ -5,6 +5,8 @@
 "use strict";
 
 const http = require("http");
+const crypto = require("crypto");
+const os = require("os");
 const { spawnSync } = require("child_process");
 
 function argvVal(name) {
@@ -15,6 +17,10 @@ const SCRIPT = argvVal("script") || "";
 const SESSIONS_FILE = argvVal("sessions-file") || "";
 const LANG = argvVal("lang") === "en" ? "en" : "zh";
 const PORT = parseInt(argvVal("port") || "5217", 10) || 5217;
+const HOST = argvVal("host") || "127.0.0.1";
+// 仅回环时不设令牌；开放局域网时生成随机令牌（本机回环访问豁免）
+const LOOPBACK_ONLY = HOST === "127.0.0.1" || HOST === "localhost" || HOST === "::1";
+const TOKEN = LOOPBACK_ONLY ? null : crypto.randomBytes(16).toString("hex");
 
 const zh = {
   title: "codebuddy-mas 控制台",
@@ -126,8 +132,9 @@ function readBody(req, cb) {
 }
 
 // ---- 页面（单文件，无外部资源；客户端代码不使用模板字符串） ----
-function page() {
+function page(token) {
   const langJson = JSON.stringify(L).replace(/</g, "\\u003c");
+  const tokenJson = JSON.stringify(token || "").replace(/</g, "\\u003c");
   const head = '<!doctype html><html><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
     "<title>codebuddy-mas</title><style>" +
@@ -174,7 +181,7 @@ function page() {
     "<div></div><div><button class='primary' type='submit' id='t-addbtn'></button><div class='msg' id='add-msg'></div></div>" +
     "</form></section></main>" +
     "<p class='note' id='t-note'></p>" +
-    "<script>window.L=" + langJson + ";</script>";
+    "<script>window.L=" + langJson + ";window.TOKEN=" + tokenJson + ";</script>";
   const client =
     "<script>" +
     "function $(id){return document.getElementById(id)}" +
@@ -182,7 +189,7 @@ function page() {
     "function stLabel(s){s=Number(s);if(s===0)return window.L.stActive;if(s===3)return window.L.stExhausted;return window.L.stOther+' '+s}" +
     "function stBadge(s){var cls=Number(s)===0?'ok':(Number(s)===3?'err':'warn');return cls}" +
     "function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}" +
-    "function api(path,body,cb){fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})" +
+    "function api(path,body,cb){fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','x-ui-token':window.TOKEN||''},body:body?JSON.stringify(body):undefined})" +
     ".then(function(r){return r.json()}).then(function(j){cb(j)}).catch(function(e){cb({ok:false,error:String(e)})})}" +
     "function renderQuota(data){var box=$('quota-box');box.textContent='';$('sec-quota').style.display='block';" +
     "var list=(data&&data.results)?data.results:[data];" +
@@ -235,6 +242,23 @@ function page() {
 }
 
 const server = http.createServer((req, res) => {
+  // 局域网模式：非本机来源必须携带访问令牌（URL ?token= 或 x-ui-token 头）
+  if (TOKEN) {
+    const ra = req.socket.remoteAddress || "";
+    const local = ra === "127.0.0.1" || ra === "::1" || ra === "::ffff:127.0.0.1";
+    let provided = "";
+    try {
+      provided = new URL(req.url, "http://127.0.0.1").searchParams.get("token") || "";
+    } catch (e) {}
+    if (!provided) provided = req.headers["x-ui-token"] || "";
+    if (!local && provided !== TOKEN) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(LANG === "en"
+        ? "403 — access token required (see the address printed at startup)\n"
+        : "403 — 需要访问令牌（见启动时打印的地址）\n");
+      return;
+    }
+  }
   let pathname;
   try {
     pathname = new URL(req.url, "http://127.0.0.1").pathname;
@@ -243,7 +267,7 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "GET" && pathname === "/") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(page());
+    res.end(page(TOKEN));
     return;
   }
   if (req.method === "GET" && pathname === "/api/state") {
@@ -305,11 +329,29 @@ const server = http.createServer((req, res) => {
   return sendJson(res, 404, { error: "not_found" });
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  const url = "http://127.0.0.1:" + PORT;
+server.listen(PORT, HOST, () => {
+  const lines = [];
   if (LANG === "en") {
-    console.log("[codebuddy-mas] Web console ready: " + url + "  (Ctrl+C to quit; do not expose this port)");
+    lines.push(LOOPBACK_ONLY
+      ? "[codebuddy-mas] Web console ready: http://127.0.0.1:" + PORT + "  (Ctrl+C to quit)"
+      : "[codebuddy-mas] Web console ready in LAN mode — token required (Ctrl+C to quit):");
   } else {
-    console.log("[codebuddy-mas] Web 控制台已启动: " + url + "  (Ctrl+C 退出；请勿将该端口暴露到公网)");
+    lines.push(LOOPBACK_ONLY
+      ? "[codebuddy-mas] Web 控制台已启动: http://127.0.0.1:" + PORT + "  (Ctrl+C 退出)"
+      : "[codebuddy-mas] Web 控制台已启动（局域网模式，需访问令牌；Ctrl+C 退出）：");
   }
+  if (!LOOPBACK_ONLY) {
+    const ifs = os.networkInterfaces();
+    for (const name of Object.keys(ifs)) {
+      for (const a of ifs[name] || []) {
+        if (String(a.family) === "IPv4" && !a.internal) {
+          lines.push("  http://" + a.address + ":" + PORT + "/?token=" + TOKEN);
+        }
+      }
+    }
+    lines.push(LANG === "en"
+      ? "  LAN mode: use only on trusted networks, never expose to the public internet."
+      : "  局域网模式：请只在可信网络使用，切勿暴露到公网。");
+  }
+  console.log(lines.join("\n"));
 });

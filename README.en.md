@@ -25,7 +25,7 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 - **Credit queries**: `session quota` shows each account's credit remain and earliest expiry (read-only official endpoint, `--json` for machine output)
 - **Full pass-through**: everything except `-s/--session` and the subcommands is forwarded verbatim to `codebuddy`
 - **Bilingual output**: help, prompts and errors in Chinese or English, switched and persisted with the `language` subcommand (Chinese by default)
-- **Local console**: `codebuddy-mas ui` opens a web page to view each account's credit usage and to add/remove sessions (localhost-only, no credentials shown)
+- **Local console**: `codebuddy-mas ui` opens a web page to view each account's credit usage and to add/remove sessions (loopback only by default; `--lan` opens LAN access with an automatic access token)
 - **Zero-dependency build**: the core is a single Bash script and the console is a dependency-free Node file; nothing to compile, no third-party packages, Node.js is the only runtime dependency
 
 ## Requirements
@@ -113,7 +113,7 @@ These are future directions and are not available in the current release.
 
 ## Security note
 
-`~/.codebuddy-mas/sessions.json` and the credential files under `~/.codebuddy-mas/sessions/` are sensitive. Keep them at mode `600` and never commit them (the repo's `.gitignore` already ignores `sessions.json`).
+`~/.codebuddy-mas/sessions.json` and the credential files under `~/.codebuddy-mas/sessions/` are sensitive. Keep them at mode `600` and never commit them (the repo's `.gitignore` already ignores `sessions.json`). The web console binds to loopback only by default; with `--lan` an access token is enabled automatically — use it on trusted networks only.
 
 ## License
 
