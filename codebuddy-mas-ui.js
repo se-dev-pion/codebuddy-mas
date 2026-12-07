@@ -250,25 +250,6 @@ function page() {
     "function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}" +
     "function api(path,body,cb){fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})" +
     ".then(function(r){return r.json()}).then(function(j){cb(j)}).catch(function(e){cb({ok:false,error:String(e)})})}" +
-    "function renderQuota(data){var box=$('quota-box');box.textContent='';$('sec-quota').style.display='block';" +
-    "var list=(data&&data.results)?data.results:[data];" +
-    "list.forEach(function(r){var card=el('div','card');" +
-    "var head=el('div',null,(r.session||r.name||'')+'  ');" +
-    "if(r.ok===false){head.appendChild(el('span','badge err',window.L.queryFail+': '+(r.error||'')))}" +
-    "else{head.appendChild(el('span','badge ok',stLabel(0)))}" +
-    "card.appendChild(head);" +
-    "if(r.ok!==false){var kv=el('div','kv');" +
-    "kv.appendChild(el('span',null,window.L.remain+': '+r.remain));" +
-    "kv.appendChild(el('span',null,window.L.total+': '+r.total));" +
-    "kv.appendChild(el('span',null,window.L.earliest+': '+(r.earliest||'-')));" +
-    "card.appendChild(kv);" +
-    "(r.packages||[]).forEach(function(p){var row=el('div','kv');" +
-    "row.appendChild(el('span',null,p.name));" +
-    "row.appendChild(el('span',null,window.L.pkgRemain+': '+p.remain+'/'+p.size));" +
-    "row.appendChild(el('span',null,window.L.pkgEnd+': '+(p.end||'-')));" +
-    "row.appendChild(el('span','badge '+stBadge(p.status),stLabel(p.status)));" +
-    "card.appendChild(row)})}" +
-    "box.appendChild(card)})}" +
     "function loadState(){api('/api/state',null,function(j){var rows=$('sess-rows');rows.textContent='';" +
     "if(j.error){$('list-msg').textContent=j.error}" +
     "(j.sessions||[]).forEach(function(s){var tr=document.createElement('tr');" +
@@ -284,8 +265,9 @@ function page() {
     "var bd=el('button','danger',window.L.removeBtn);bd.onclick=function(){if(confirm(window.L.confirmRemove+' '+s.name+'?')){" +
     "api('/api/session/remove',{name:s.name},function(r){if(!(r&&r.ok))alert((r&&r.message)||window.L.opFail);loadState()})}};td4.appendChild(bd)}" +
     "tr.appendChild(td4);rows.appendChild(tr)})})}" +
+    "function loadQuota(){api('/api/quota',{},function(r){renderQuota(r.data||r)})}" +
     "$('btn-refresh').onclick=loadState;" +
-    "$('btn-quota').onclick=function(){api('/api/quota',{},function(r){renderQuota(r.data||r)})};" +
+    "$('btn-quota').onclick=loadQuota;" +
     "$('add-form').onsubmit=function(ev){ev.preventDefault();" +
     "var payload={name:$('f-name').value.trim(),description:$('f-desc').value.trim()," +
     "internetEnvironment:$('f-env').value,credentials:$('f-cred').value};" +
@@ -295,7 +277,7 @@ function page() {
     "'btn-quota:quotaAll','btn-refresh:refresh','t-add:addTitle','t-fname:fName','t-fnamehint:fNameHint','t-fdesc:fDesc','t-fenv:fEnv','t-fcred:fCred','t-addbtn:addBtn','t-note:note']" +
     ".forEach(function(pair){var p=pair.split(':');t(p[0],p[1])});" +
     "$('f-env').options[0].textContent=window.L.envExt;$('f-env').options[1].textContent=window.L.envInt;" +
-    "loadState()})();" +
+    "loadState();loadQuota()})();" +
     "</script></body></html>";
   return head + bodyStart + client;
 }
@@ -328,13 +310,23 @@ const server = http.createServer((req, res) => {
       } catch (e) {
         return sendJson(res, 400, { ok: false, error: "bad_json" });
       }
-      const args = ["session", "quota", "--json"];
-      if (name) args.push("-s", name);
-      const r = runScript(args);
-      let data = null;
-      try { data = JSON.parse(r.stdout); } catch (e) {}
-      if (data == null) return sendJson(res, 200, { ok: false, error: (r.stderr || "exit_" + r.code).trim() });
-      return sendJson(res, 200, { ok: true, data });
+      if (name) {
+        // 单会话：detail 模式，含套餐明细
+        const r = runScript(["session", "quota", "--json", "-s", name]);
+        let data = null;
+        try { data = JSON.parse(r.stdout); } catch (e) {}
+        if (data == null) return sendJson(res, 200, { ok: false, error: (r.stderr || "exit_" + r.code).trim() });
+        return sendJson(res, 200, { ok: true, data });
+      }
+      // 全部会话：逐个走 detail（compact 模式不含 packages，前端三层展示需要明细）
+      const lst = runScript(["session", "list", "--json"]);
+      let sessions = [];
+      try { sessions = JSON.parse(lst.stdout).sessions || []; } catch (e) {}
+      const results = sessions.map((s) => {
+        const r = runScript(["session", "quota", "--json", "-s", s.name]);
+        try { return JSON.parse(r.stdout); } catch (e) { return { session: s.name, ok: false, error: "bad_response" }; }
+      });
+      return sendJson(res, 200, { ok: true, data: { results } });
     });
   }
   if (req.method === "POST" && pathname === "/api/session/add") {
