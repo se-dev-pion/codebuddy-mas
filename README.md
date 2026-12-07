@@ -89,6 +89,44 @@ codebuddy-mas language en               # 切换到英文输出（默认中文�
 - 内置会话（`ai`/`cn`）的 `clientAuthFile` 指向本机客户端凭据，不可删除
 - 自定义会话由 `session add` 创建，配置目录为 `~/.codebuddy-mas/sessions/<name>`，凭据只存在该目录中（`auth/inline.info`，权限 `600`），`sessions.json` 不含明文
 
+## 作为 Paseo Provider 接入
+
+`codebuddy-mas` 可以直接作为 [Paseo](https://paseo.sh/zh-CN/docs/custom-providers) 的自定义 Provider：Paseo 的 ACP Provider 会启动配置的 `command`，包装器把 `--acp` 原样透传给 `codebuddy`，于是每个会话都能成为独立的 Provider 条目。
+
+先确保会话已在终端完成登录（ACP 模式没有交互式 `/login` 入口）：
+
+```bash
+codebuddy-mas -s ai    # 首次使用先运行 /login
+```
+
+然后在 `~/.paseo/config.json` 的 `agents.providers` 下，为要接入的会话各加一个 `extends: "acp"` 条目。下面的 Provider 命令直接使用 `codebuddy-mas`：[快速开始](#快速开始) 已经把它链接到 `PATH`（`/usr/local/bin/codebuddy-mas`），无需再写绝对路径。
+
+```json
+{
+  "agents": {
+    "providers": {
+      "codebuddy-ai": {
+        "extends": "acp",
+        "label": "CodeBuddy (ai)",
+        "command": ["codebuddy-mas", "-s", "ai", "--acp"]
+      },
+      "codebuddy-cn": {
+        "extends": "acp",
+        "label": "CodeBuddy (cn)",
+        "command": ["codebuddy-mas", "-s", "cn", "--acp"]
+      }
+    }
+  }
+}
+```
+
+保存后运行 `paseo reload`，改动对之后启动的会话生效。
+
+- Provider ID 只能用**小写字母、数字和连字符**，建议按 `codebuddy-<会话名>` 命名
+- `command` 不经过 shell，直接使用已加入 `PATH` 的 `codebuddy-mas` 命令名；这依赖于快速开始中的软链接安装步骤
+- `CODEBUDDY_PKG_DIR`、`CODEBUDDY_MAS_HOME` 等与默认值不同时，在该条目的 `env` 中传入
+- 模型列表由 ACP 在运行时上报，无需在配置里声明
+
 ## 更多
 
 完整说明——会话字段、子命令细节、凭据来源、环境变量、参数透传规则与退出码——见：
@@ -107,6 +145,8 @@ codebuddy-mas language       # 不带参数时交互式选择语言
 
 - **持久化会话的模型选择**：让每个会话记住上次使用的模型，未显式传入 `--model` 时复用，显式参数优先，并保持参数透传与配置向后兼容。
 - **Windows 支持**：不新增原生 Windows 入口，而是整体重构为基于 npm 发布的命令行工具，通过统一入口覆盖 macOS、Linux 与 Windows 的会话管理、语言切换和参数透传。
+- **Paseo Provider 插件**：把 `codebuddy-mas` 封装为 Paseo 的 Provider 插件，让 Paseo 能发现并调度由本工具管理的多账号会话。
+- **多账号模型路由组**：提供类似 Magpie 的路由组配置，自动将各账号中的同名模型归入同一路由组；支持组内模型智能切换与故障回退，并保留显式模型选择优先。
 
 ## 安全提示
 
