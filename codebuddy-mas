@@ -1,7 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PKG_DIR="${CODEBUDDY_PKG_DIR:-$HOME/.nvm/versions/node/v24.21.0/lib/node_modules/@tencent-ai/codebuddy-code}"
+PKG_DIR="${CODEBUDDY_PKG_DIR:-}"
+if [[ -z "$PKG_DIR" ]]; then
+  # 未显式指定时，从 PATH 上的 codebuddy 可执行文件反推其所在包目录
+  _cb_bin="$(command -v codebuddy 2>/dev/null || true)"
+  if [[ -n "$_cb_bin" ]]; then
+    # readlink -f 在 macOS 旧版不可用，失败时直接用 PATH 路径本身
+    _cb_real="$(readlink -f "$_cb_bin" 2>/dev/null || printf '%s' "$_cb_bin")"
+    _cb_pkg="$(dirname "$(dirname "$_cb_real")")"
+    if [[ -x "$_cb_pkg/bin/codebuddy" ]]; then
+      PKG_DIR="$_cb_pkg"
+    fi
+  fi
+fi
+if [[ -z "$PKG_DIR" ]]; then
+  PKG_DIR="$HOME/.nvm/versions/node/v24.21.0/lib/node_modules/@tencent-ai/codebuddy-code"
+fi
 
 MAS_DIR="${CODEBUDDY_MAS_HOME:-$HOME/.codebuddy-mas}"
 SESSIONS_FILE="${CODEBUDDY_SESSIONS_FILE:-$MAS_DIR/sessions.json}"
@@ -207,7 +222,7 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
 
 环境变量:
   CODEBUDDY_PKG_DIR                CodeBuddy 包目录
-                                   （默认 ~/.nvm/versions/node/v24.21.0/lib/node_modules/@tencent-ai/codebuddy-code）
+                                   （默认自动探测 PATH 上 codebuddy 所在包目录）
   CODEBUDDY_MAS_HOME               配置目录（默认 ~/.codebuddy-mas）
   CODEBUDDY_SESSIONS_FILE          会话配置文件路径（默认 <配置目录>/sessions.json）
   CODEBUDDY_SETTINGS_FILE          设置文件路径（默认 <配置目录>/settings.json）
@@ -299,7 +314,7 @@ Credential sources (chosen during add):
 
 Environment variables:
   CODEBUDDY_PKG_DIR                CodeBuddy package directory
-                                   (default ~/.nvm/versions/node/v24.21.0/lib/node_modules/@tencent-ai/codebuddy-code)
+                                   (default: auto-detect the package that owns codebuddy on PATH)
   CODEBUDDY_MAS_HOME               Config directory (default ~/.codebuddy-mas)
   CODEBUDDY_SESSIONS_FILE          Session config file path (default <config dir>/sessions.json)
   CODEBUDDY_SETTINGS_FILE          Settings file path (default <config dir>/settings.json)
