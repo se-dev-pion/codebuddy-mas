@@ -23,6 +23,7 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 - **Custom sessions**: one interactive command adds an account; each session keeps its config and credentials in its own `~/.codebuddy-mas/sessions/<name>/` directory
 - **One format**: built-in and custom sessions both reference paths via `configDir` + `clientAuthFile`; `sessions.json` holds no plaintext credentials
 - **Credit queries**: `session quota` shows each account's credit remain and earliest expiry (read-only official endpoint, `--json` for machine output)
+- **Session pools**: define pools and policies in `sessions.json` (list order / most remain / expiring-first); `-s <pool>` automatically launches a member with credits — process boundary only, no request-level proxying
 - **Full pass-through**: everything except `-s/--session` and the subcommands is forwarded verbatim to `codebuddy`
 - **Bilingual output**: help, prompts and errors in Chinese or English, switched and persisted with the `language` subcommand (Chinese by default)
 - **Local console**: `codebuddy-mas ui` opens a web page to view each account's credit composition and expiry detail, and to add/remove sessions (loopback only by default; `--lan` opens LAN access, no access control during development)
@@ -108,7 +109,6 @@ The `language` subcommand saves the choice to the `language` field of `~/.codebu
 These are future directions and are not available in the current release.
 
 - **Persistent per-session model selection**: Remember each session's last model, reuse it when `--model` is omitted, let explicit arguments win, and keep pass-through and config backward compatible.
-- **Session pools with quota-aware scheduling**: Bundle multiple sessions into a pool (selected with `-s <pool>`); the wrapper queries each account's credit balance and expiry via the official usage endpoint (read-only) and launches a member by policy; when one account runs out, it automatically switches to the next member at the process boundary. Everything stays on the CLI's official auth and models — **no request-level proxying**: hopping between accounts at the request layer risks account bans.
 - **Windows support**: Instead of adding a native Windows entry point, refactor the project into an npm-published CLI tool with one entry point for session management, language switching and argument pass-through on macOS, Linux and Windows.
 
 ## Security note

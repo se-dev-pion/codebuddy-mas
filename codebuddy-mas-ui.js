@@ -31,6 +31,9 @@ const zh = {
   colActions: "操作",
   builtin: "[内置]",
   custom: "[自定义]",
+  poolBadge: "[池]",
+  poolMembersW: "成员",
+  poolPolicyW: "策略",
   quotaBtn: "积分",
   removeBtn: "删除",
   copyBtn: "复制启动命令",
@@ -80,6 +83,9 @@ const en = {
   colActions: "Actions",
   builtin: "[builtin]",
   custom: "[custom]",
+  poolBadge: "[pool]",
+  poolMembersW: "members",
+  poolPolicyW: "policy",
   quotaBtn: "Credits",
   removeBtn: "Remove",
   copyBtn: "Copy launch command",
@@ -264,7 +270,16 @@ function page() {
     "if(s.custom){td4.appendChild(document.createTextNode(' '));" +
     "var bd=el('button','danger',window.L.removeBtn);bd.onclick=function(){if(confirm(window.L.confirmRemove+' '+s.name+'?')){" +
     "api('/api/session/remove',{name:s.name},function(r){if(!(r&&r.ok))alert((r&&r.message)||window.L.opFail);loadState()})}};td4.appendChild(bd)}" +
-    "tr.appendChild(td4);rows.appendChild(tr)})})}" +
+    "tr.appendChild(td4);rows.appendChild(tr)});" +
+    "(j.pools||[]).forEach(function(p){var tr=document.createElement('tr');" +
+    "tr.appendChild(el('td',null,p.name));" +
+    "var pd2=el('td');pd2.appendChild(el('span','badge warn',window.L.poolBadge));tr.appendChild(pd2);" +
+    "var pd3=el('td','muted',p.description||'');" +
+    "pd3.appendChild(el('div','hint',(p.members||[]).length+' '+window.L.poolMembersW+' · '+window.L.poolPolicyW+' '+(p.policy||'order')));tr.appendChild(pd3);" +
+    "var pd4=el('td');var pbq=el('button',null,window.L.quotaBtn);pbq.onclick=function(){api('/api/quota',{name:p.name},function(r){renderQuota(r.data||r)})};pd4.appendChild(pbq);" +
+    "pd4.appendChild(document.createTextNode(' '));" +
+    "var pbc=el('button',null,window.L.copyBtn);pbc.onclick=function(){var cmd='codebuddy-mas -s '+p.name;if(navigator.clipboard)navigator.clipboard.writeText(cmd);pbc.textContent=window.L.copied;setTimeout(function(){pbc.textContent=window.L.copyBtn},1200)};pd4.appendChild(pbc);" +
+    "tr.appendChild(pd4);rows.appendChild(tr)})})}" +
     "function loadQuota(){api('/api/quota',{},function(r){renderQuota(r.data||r)})}" +
     "$('btn-refresh').onclick=loadState;" +
     "$('btn-quota').onclick=loadQuota;" +
@@ -297,8 +312,13 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && pathname === "/api/state") {
     const r = runScript(["session", "list", "--json"]);
     let sessions = [];
-    try { sessions = JSON.parse(r.stdout).sessions || []; } catch (e) {}
-    return sendJson(res, 200, { lang: LANG, sessions, error: r.code === 0 ? null : (r.stderr || "list_failed").trim() });
+    let pools = [];
+    try {
+      const j = JSON.parse(r.stdout);
+      sessions = j.sessions || [];
+      pools = j.pools || [];
+    } catch (e) {}
+    return sendJson(res, 200, { lang: LANG, sessions, pools, error: r.code === 0 ? null : (r.stderr || "list_failed").trim() });
   }
   if (req.method === "POST" && pathname === "/api/quota") {
     return readBody(req, (err, body) => {
@@ -311,7 +331,18 @@ const server = http.createServer((req, res) => {
         return sendJson(res, 400, { ok: false, error: "bad_json" });
       }
       if (name) {
-        // 单会话：detail 模式，含套餐明细
+        // 池名 → 逐成员 detail 聚合；普通会话 → 单会话 detail
+        const lst = runScript(["session", "list", "--json"]);
+        let pools = [];
+        try { pools = JSON.parse(lst.stdout).pools || []; } catch (e) {}
+        const pool = pools.find((p) => p.name === name);
+        if (pool) {
+          const results = (pool.members || []).map((m) => {
+            const r = runScript(["session", "quota", "--json", "-s", m]);
+            try { return JSON.parse(r.stdout); } catch (e) { return { session: m, ok: false, error: "bad_response" }; }
+          });
+          return sendJson(res, 200, { ok: true, data: { results } });
+        }
         const r = runScript(["session", "quota", "--json", "-s", name]);
         let data = null;
         try { data = JSON.parse(r.stdout); } catch (e) {}

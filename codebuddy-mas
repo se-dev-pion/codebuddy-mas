@@ -152,6 +152,32 @@ m() {
     en:err_ui_missing) printf 'Error: %s not found; the web UI is unavailable\n' "$1" ;;
     zh:err_ui_arg) printf '错误: ui 子命令未知参数: %s（可用: --lan）\n' "$1" ;;
     en:err_ui_arg) printf 'Error: unknown ui argument: %s (available: --lan)\n' "$1" ;;
+    zh:pool_using)        printf '[codebuddy-mas] 池 %s → 成员 %s（策略 %s）\n' "$1" "$2" "$3" ;;
+    en:pool_using)        printf '[codebuddy-mas] pool %s -> member %s (policy %s)\n' "$1" "$2" "$3" ;;
+    zh:pool_member_ok)    printf '  - 成员 %s：剩余 %s，最近到期 %s\n' "$1" "$2" "$3" ;;
+    en:pool_member_ok)    printf '  - member %s: remain %s, earliest expiry %s\n' "$1" "$2" "$3" ;;
+    zh:pool_skip_no_cred) printf '  - 成员 %s：无凭据，跳过\n' "$1" ;;
+    en:pool_skip_no_cred) printf '  - member %s: no credentials, skipped\n' "$1" ;;
+    zh:pool_skip_query)   printf '  - 成员 %s：额度查询失败（%s），跳过\n' "$1" "$2" ;;
+    en:pool_skip_query)   printf '  - member %s: credit query failed (%s), skipped\n' "$1" "$2" ;;
+    zh:pool_skip_zero)    printf '  - 成员 %s：额度耗尽，跳过\n' "$1" ;;
+    en:pool_skip_zero)    printf '  - member %s: out of credits, skipped\n' "$1" ;;
+    zh:pool_skip_missing) printf '  - 成员 %s：不存在于 sessions.json，跳过\n' "$1" ;;
+    en:pool_skip_missing) printf '  - member %s: not found in sessions.json, skipped\n' "$1" ;;
+    zh:pool_bad_policy)   printf '警告: 池 %s 未知策略 "%s"，按 order 处理\n' "$1" "$2" ;;
+    en:pool_bad_policy)   printf 'Warning: pool %s has unknown policy "%s"; falling back to order\n' "$1" "$2" ;;
+    zh:pool_fallback)     printf '警告: 池 %s 无可用成员（额度耗尽或查询失败），回退到 %s\n' "$1" "$2" ;;
+    en:pool_fallback)     printf 'Warning: pool %s has no available member (exhausted or query failed); falling back to %s\n' "$1" "$2" ;;
+    zh:err_pool_empty)    printf '错误: 池 "%s" 没有可用成员（成员均不存在于 sessions.json）\n' "$1" ;;
+    en:err_pool_empty)    printf 'Error: pool "%s" has no usable member (none exist in sessions.json)\n' "$1" ;;
+    zh:label_pool)        printf '[池]' ;;
+    en:label_pool)        printf '[pool]' ;;
+    zh:pool_members_w)    printf '成员' ;;
+    en:pool_members_w)    printf 'members' ;;
+    zh:pool_policy_w)     printf '策略' ;;
+    en:pool_policy_w)     printf 'policy' ;;
+    zh:pool_sep)          printf ' ｜ ' ;;
+    en:pool_sep)          printf ' | ' ;;
     *) printf '%s\n' "$key" ;;
   esac
 }
@@ -232,7 +258,7 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
 
 配置文件:
   目录: ~/.codebuddy-mas（可用 CODEBUDDY_MAS_HOME 覆盖，其它配置也放这里）
-  sessions.json   所有会话（含内置与自定义），缺失时自动创建并预置 ai/cn
+  sessions.json   所有会话与可选的池定义 pools（缺失时自动创建并预置 ai/cn）
   settings.json   其它设置（当前为 language 输出语言）
   sessions/       自定义会话目录，每个会话一个子目录 <name>/
 
@@ -268,6 +294,22 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   该接口属官网页面接口而非公开 API，可能变动；查询失败不影响其它功能，
   返回 401 通常是登录已过期，进入该会话执行 /login 后重试。
   --json 输出机器可读 JSON（供 UI 与脚本调用）；凭据与 token 不会出现在任何输出中。
+
+会话池:
+  sessions.json 可选 "pools" 字段（与会话平级）:
+    "pools": { "ds": { "description": "备用池",
+                        "members": [ "cn", "cn1" ],
+                        "policy": "order" } }
+  -s 名称先匹配会话，未命中再匹配池；命中池时按策略与额度选一个成
+  员，以该成员的完整会话配置启动:
+    order   按列表顺序取第一个可用成员（默认）
+    remain  取剩余积分最多的成员
+    expiry  取最近到期积分最早的成员（优先用快过期的额度）
+  「可用」指已配置凭据、额度查询成功且剩余 > 0；无凭据、查询失败、
+  额度耗尽的成员跳过并逐条提示，全部不可用时回退到列表第一个成员
+  并警告。选路只在进程边界完成，不做任何请求级代理；额度数据来自
+  官网用量接口（只读，见「积分查询」）。删除或调整池直接编辑
+  sessions.json；session list 会列出池。
 
 Web UI:
   codebuddy-mas ui 启动本地控制台，默认仅监听 127.0.0.1（默认端口
@@ -305,6 +347,7 @@ Web UI:
   codebuddy-mas session remove -s work1
   codebuddy-mas session quota
   codebuddy-mas session quota -s cn
+  codebuddy-mas -s ds             # 会话池：自动选择有额度的成员
   codebuddy-mas language en
 
 退出码:
@@ -345,7 +388,7 @@ Output language:
 
 Config files:
   Directory: ~/.codebuddy-mas (override with CODEBUDDY_MAS_HOME; other settings go here too)
-  sessions.json   All sessions (built-in and custom); created with ai/cn when missing
+  sessions.json   All sessions plus optional pool definitions ("pools"); created with ai/cn when missing
   settings.json   Other settings (currently the language)
   sessions/       Custom session directories, one subdirectory <name>/ per session
 
@@ -389,6 +432,25 @@ Credit queries:
   --json prints machine-readable JSON (for the UI and scripts); credentials and
   tokens never appear in any output.
 
+Session pools:
+  sessions.json may carry an optional "pools" key (sibling of sessions):
+    "pools": { "ds": { "description": "spare pool",
+                        "members": [ "cn", "cn1" ],
+                        "policy": "order" } }
+  -s matches a session first, then a pool; on a pool hit one member is picked
+  by policy and quota and launched with that member's full session config:
+    order   first available member in list order (default)
+    remain  the member with the most remaining credits
+    expiry  the member whose earliest-expiring credits expire soonest
+            (burn soon-to-expire credits first)
+  "Available" means credentials configured, the credit query succeeded and
+  remain > 0. Members without credentials, with failed queries or exhausted
+  credits are skipped with one notice each; if nothing is available the
+  first listed member is used with a warning. Selection happens only at the
+  process boundary — there is no request-level proxying. Quota data comes
+  from the official usage endpoint (read-only, see "Credit queries"). Edit
+  sessions.json to add or remove pools; session list shows them.
+
 Web UI:
   codebuddy-mas ui starts a local console bound to 127.0.0.1 by default
   (port 5217, override with CODEBUDDY_UI_PORT). With --lan (or
@@ -427,6 +489,7 @@ Examples:
   codebuddy-mas session remove -s work1
   codebuddy-mas session quota
   codebuddy-mas session quota -s cn
+  codebuddy-mas -s ds             # session pool: picks a member with credits
   codebuddy-mas language en
 
 Exit codes:
@@ -472,15 +535,17 @@ fs.writeFileSync(file,JSON.stringify(cfg,null,2)+"\n",{mode:0o600});
 
 list_sessions() {
   ensure_sessions_file || return 1
-  local label_builtin label_custom
+  local label_builtin label_custom label_pool pool_members_w pool_policy_w pool_sep
   if [[ "$LANG_CODE" == "en" ]]; then
-    label_builtin="  [builtin]  "; label_custom="  [custom]   "
+    label_builtin="  [builtin]  "; label_custom="  [custom]   "; label_pool="  [pool]    "
+    pool_members_w="members"; pool_policy_w="policy"; pool_sep=" | "
   else
-    label_builtin="  [内置]  "; label_custom="  [自定义]  "
+    label_builtin="  [内置]  "; label_custom="  [自定义]  "; label_pool="  [池]    "
+    pool_members_w="成员"; pool_policy_w="策略"; pool_sep=" ｜ "
   fi
   node -e '
 const fs=require("fs"),os=require("os"),path=require("path");
-const [p,lb,lc,sdir]=process.argv.slice(1);
+const [p,lb,lc,lp,mw,pw,sep,sdir]=process.argv.slice(1);
 const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
 const base=path.resolve(sdir)+path.sep;
 const isCustom=v=>{
@@ -490,7 +555,18 @@ const isCustom=v=>{
 const c=JSON.parse(fs.readFileSync(p,"utf8"));
 for(const [n,v] of Object.entries(c.sessions||{}))
   console.log("  "+n.padEnd(16)+(isCustom(v)?lc:lb)+(v.description||""));
-' "$SESSIONS_FILE" "$label_builtin" "$label_custom" "$SESSIONS_DIR"
+const pl=Object.entries(c.pools||{});
+if(pl.length){
+  console.log("");
+  for(const [n,v] of pl){
+    const parts=[];
+    if(v.description)parts.push(v.description);
+    parts.push(mw+": "+((v.members||[]).join(",")));
+    parts.push(pw+": "+(v.policy||"order"));
+    console.log("  "+n.padEnd(16)+lp+parts.join(sep));
+  }
+}
+' "$SESSIONS_FILE" "$label_builtin" "$label_custom" "$label_pool" "$pool_members_w" "$pool_policy_w" "$pool_sep" "$SESSIONS_DIR"
 }
 
 list_sessions_json() {
@@ -505,7 +581,10 @@ const rows=Object.entries(c.sessions||{}).map(([n,v])=>{
   const d=ex(v.configDir)||"";
   return {name:n,description:v.description||"",custom:d!==""&&path.resolve(d).startsWith(base)};
 });
-process.stdout.write(JSON.stringify({sessions:rows},null,2)+"\n");
+const pools=Object.entries(c.pools||{}).map(([n,v])=>({
+  name:n,description:v.description||"",members:v.members||[],policy:v.policy||"order"
+}));
+process.stdout.write(JSON.stringify({sessions:rows,pools},null,2)+"\n");
 ' "$SESSIONS_FILE" "$SESSIONS_DIR"
 }
 
@@ -819,8 +898,40 @@ if [[ "$subcmd" == "session" && "$action" == "quota" ]]; then
     esac
   done
 
+  qrows=""
   if [[ -n "$qsession" ]]; then
-    qmeta=$(node -e '
+    # 池名 → 该池成员的行；普通会话 → 单会话 detail
+    pool_raw=$(node -e '
+const fs=require("fs");
+const [p,name]=process.argv.slice(1);
+const c=JSON.parse(fs.readFileSync(p,"utf8"));
+const v=(c.pools||{})[name];
+if(!v)process.exit(1);
+process.stdout.write(((v.members||[]).join("\t"))+"\n"+(v.policy||"order"));
+' "$SESSIONS_FILE" "$qsession") || pool_raw=""
+    if [[ -n "$pool_raw" ]]; then
+      pool_members_line="$(sed -n '1p' <<<"$pool_raw")"
+      pool_members_list=()
+      for pm in $pool_members_line; do pool_members_list+=("$pm"); done
+      qrows=$(node -e '
+const fs=require("fs"),os=require("os"),path=require("path");
+const argv=process.argv.slice(1);
+const file=argv[0],sdir=argv[1],members=argv.slice(2);
+const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
+const base=path.resolve(sdir)+path.sep;
+const c=JSON.parse(fs.readFileSync(file,"utf8"));
+const parts=[];
+for(const m of members){
+  const v=(c.sessions||{})[m];
+  if(!v)continue;
+  const d=ex(v.configDir)||"";
+  const custom=(d!==""&&path.resolve(d).startsWith(base))?"1":"0";
+  parts.push([m,ex(v.clientAuthFile)||"",v.internetEnvironment||"",custom].join("\t"));
+}
+if(parts.length)process.stdout.write(parts.join("\n")+"\n");
+' "$SESSIONS_FILE" "$SESSIONS_DIR" ${pool_members_list[@]+"${pool_members_list[@]}"}) || qrows=""
+    else
+      qmeta=$(node -e '
 const fs=require("fs"),os=require("os"),path=require("path");
 const [p,name]=process.argv.slice(1);
 const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
@@ -829,22 +940,16 @@ const v=(c.sessions||{})[name];
 if(!v)process.exit(1);
 process.stdout.write((ex(v.clientAuthFile)||"")+"\n"+(v.internetEnvironment||"")+"\n");
 ' "$SESSIONS_FILE" "$qsession") || { m err_session_missing "$qsession" >&2; exit 1; }
-    qauth="$(sed -n '1p' <<<"$qmeta")"
-    qenv="$(sed -n '2p' <<<"$qmeta")"
-    if quota_one "$qsession" "$qauth" "$qenv" detail "$json_mode" ""; then
-      exit 0
-    else
-      exit 1
+      qauth="$(sed -n '1p' <<<"$qmeta")"
+      qenv="$(sed -n '2p' <<<"$qmeta")"
+      if quota_one "$qsession" "$qauth" "$qenv" detail "$json_mode" ""; then
+        exit 0
+      else
+        exit 1
+      fi
     fi
-  fi
-
-  lab_built="[内置] "
-  lab_cust="[自定义] "
-  if [[ "$LANG_CODE" == "en" ]]; then
-    lab_built="[builtin] "
-    lab_cust="[custom] "
-  fi
-  qrows=$(node -e '
+  else
+    qrows=$(node -e '
 const fs=require("fs"),os=require("os"),path=require("path");
 const [p,sdir]=process.argv.slice(1);
 const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
@@ -859,6 +964,14 @@ for(const [n,v] of es){
 }
 if(parts.length)process.stdout.write(parts.join("\n")+"\n");
 ' "$SESSIONS_FILE" "$SESSIONS_DIR")
+  fi
+
+  lab_built="[内置] "
+  lab_cust="[自定义] "
+  if [[ "$LANG_CODE" == "en" ]]; then
+    lab_built="[builtin] "
+    lab_cust="[custom] "
+  fi
   if [[ -z "$qrows" ]]; then
     if [[ "$json_mode" == "1" ]]; then
       printf '{"results":[]}\n'
@@ -1143,6 +1256,116 @@ fi
 
 if [[ ! -f "$SESSIONS_FILE" ]]; then
   ensure_sessions_file || exit 1
+fi
+
+# 会话池：-s 名称先匹配会话，未命中再匹配池；按策略与额度选一个成员启动
+pool_raw=$(node -e '
+const fs=require("fs");
+const [p,name]=process.argv.slice(1);
+const c=JSON.parse(fs.readFileSync(p,"utf8"));
+const v=(c.pools||{})[name];
+if(!v)process.exit(1);
+process.stdout.write(((v.members||[]).join("\t"))+"\n"+(v.policy||"order"));
+' "$SESSIONS_FILE" "$session") || pool_raw=""
+if [[ -n "$pool_raw" ]]; then
+  pool_members_line="$(sed -n '1p' <<<"$pool_raw")"
+  pool_policy="$(sed -n '2p' <<<"$pool_raw")"
+  pool_members_list=()
+  for pm in $pool_members_line; do pool_members_list+=("$pm"); done
+  case "$pool_policy" in
+    order|remain|expiry) ;;
+    *)
+      m pool_bad_policy "$session" "$pool_policy" >&2
+      pool_policy="order" ;;
+  esac
+  pool_rows=""
+  if [[ ${#pool_members_list[@]} -gt 0 ]]; then
+    pool_rows=$(node -e '
+const fs=require("fs"),os=require("os"),path=require("path");
+const argv=process.argv.slice(1);
+const file=argv[0],sdir=argv[1],members=argv.slice(2);
+const ex=s=>s&&s.startsWith("~")?path.join(os.homedir(),s.slice(1)):s;
+const base=path.resolve(sdir)+path.sep;
+const c=JSON.parse(fs.readFileSync(file,"utf8"));
+const parts=[];
+for(const m of members){
+  const v=(c.sessions||{})[m];
+  if(!v)continue;
+  const d=ex(v.configDir)||"";
+  const custom=(d!==""&&path.resolve(d).startsWith(base))?"1":"0";
+  parts.push([m,ex(v.clientAuthFile)||"",v.internetEnvironment||"",custom].join("\t"));
+}
+if(parts.length)process.stdout.write(parts.join("\n")+"\n");
+' "$SESSIONS_FILE" "$SESSIONS_DIR" ${pool_members_list[@]+"${pool_members_list[@]}"}) || pool_rows=""
+    for pm in "${pool_members_list[@]}"; do
+      if ! grep -q "^${pm}"$'\t' <<<"$pool_rows"; then
+        m pool_skip_missing "$pm" >&2
+      fi
+    done
+  fi
+  if [[ -z "$pool_rows" ]]; then
+    m err_pool_empty "$session" >&2
+    exit 1
+  fi
+  pquota=$(mktemp "${TMPDIR:-/tmp}/cbmas-quota.XXXXXX")
+  pstatus=$(mktemp "${TMPDIR:-/tmp}/cbmas-pool.XXXXXX")
+  : > "$pquota"
+  while IFS=$'\t' read -r pm pauth penv; do
+    quota_one "$pm" "$pauth" "$penv" compact 1 "" >> "$pquota" || true
+  done <<< "$pool_rows"
+  chosen=$(node -e '
+const fs=require("fs");
+const [policy,membersLine,qfile,sfile]=process.argv.slice(1);
+const members=membersLine.split("\t").filter(Boolean);
+const rows=fs.readFileSync(qfile,"utf8").split("\n").filter(l=>l.trim()).map(l=>{try{return JSON.parse(l)}catch(e){return {session:"",ok:false,error:"bad_response"}}});
+const status=[];const valid=[];
+for(const m of members){
+  const r=rows.find(x=>x.session===m);
+  if(!r){continue}
+  if(r.ok===false){
+    if(r.error==="no_credentials"||r.error==="no_token"){status.push([m,"no_cred","",""])}
+    else{status.push([m,"query_fail",r.error||"",""])}
+    continue;
+  }
+  const remain=parseFloat(r.remain)||0;
+  if(remain<=0){status.push([m,"zero","",""]);continue}
+  status.push([m,"ok",String(remain),r.earliest||"-"]);
+  valid.push({m,remain,earliest:r.earliest||""});
+}
+fs.writeFileSync(sfile,status.map(s=>s.join("\t")).join("\n")+"\n");
+let chosen="";
+if(valid.length){
+  if(policy==="remain"){valid.sort((a,b)=>b.remain-a.remain);chosen=valid[0].m}
+  else if(policy==="expiry"){valid.sort((a,b)=>(a.earliest||"9999")<(b.earliest||"9999")?-1:1);chosen=valid[0].m}
+  else{chosen=valid[0].m}
+}else{
+  for(const m of members){const r=rows.find(x=>x.session===m);if(r){chosen=m;break}}
+}
+process.stdout.write(chosen);
+' "$pool_policy" "$pool_members_line" "$pquota" "$pstatus")
+  while IFS=$'\t' read -r pm pkind pextra pextra2; do
+    [[ -z "$pm" ]] && continue
+    if [[ "$pkind" == "ok" ]]; then
+      m pool_member_ok "$pm" "$pextra" "$pextra2" >&2
+    elif [[ "$pkind" == "no_cred" ]]; then
+      m pool_skip_no_cred "$pm" >&2
+    elif [[ "$pkind" == "zero" ]]; then
+      m pool_skip_zero "$pm" >&2
+    else
+      m pool_skip_query "$pm" "$pextra" >&2
+    fi
+  done < "$pstatus"
+  if [[ -z "$chosen" ]]; then
+    m err_pool_empty "$session" >&2
+    rm -f "$pquota" "$pstatus"
+    exit 1
+  fi
+  if ! grep -q $'\tok\t' "$pstatus" 2>/dev/null; then
+    m pool_fallback "$session" "$chosen" >&2
+  fi
+  rm -f "$pquota" "$pstatus"
+  m pool_using "$session" "$chosen" "$pool_policy" >&2
+  session="$chosen"
 fi
 
 unknown_prefix=$(mn unknown_prefix "$session")
