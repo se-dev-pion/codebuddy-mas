@@ -164,8 +164,8 @@ m() {
     en:pool_skip_zero)    printf '  - member %s: out of credits, skipped\n' "$1" ;;
     zh:pool_skip_missing) printf '  - 成员 %s：不存在于 sessions.json，跳过\n' "$1" ;;
     en:pool_skip_missing) printf '  - member %s: not found in sessions.json, skipped\n' "$1" ;;
-    zh:pool_bad_policy)   printf '警告: 池 %s 未知策略 "%s"，按 order 处理\n' "$1" "$2" ;;
-    en:pool_bad_policy)   printf 'Warning: pool %s has unknown policy "%s"; falling back to order\n' "$1" "$2" ;;
+    zh:pool_bad_policy)   printf '警告: 池 %s 未知策略 "%s"，按 expiry 处理\n' "$1" "$2" ;;
+    en:pool_bad_policy)   printf 'Warning: pool %s has unknown policy "%s"; falling back to expiry\n' "$1" "$2" ;;
     zh:pool_fallback)     printf '警告: 池 %s 无可用成员（额度耗尽或查询失败），回退到 %s\n' "$1" "$2" ;;
     en:pool_fallback)     printf 'Warning: pool %s has no available member (exhausted or query failed); falling back to %s\n' "$1" "$2" ;;
     zh:err_pool_empty)    printf '错误: 池 "%s" 没有可用成员（成员均不存在于 sessions.json）\n' "$1" ;;
@@ -302,9 +302,9 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
                         "policy": "order" } }
   -s 名称先匹配会话，未命中再匹配池；命中池时按策略与额度选一个成
   员，以该成员的完整会话配置启动:
-    order   按列表顺序取第一个可用成员（默认）
+    order   按列表顺序取第一个可用成员
     remain  取剩余积分最多的成员
-    expiry  取最近到期积分最早的成员（优先用快过期的额度）
+    expiry  取最近到期积分最早的成员（优先用快过期的额度；默认）
   「可用」指已配置凭据、额度查询成功且剩余 > 0；无凭据、查询失败、
   额度耗尽的成员跳过并逐条提示，全部不可用时回退到列表第一个成员
   并警告。选路只在进程边界完成，不做任何请求级代理；额度数据来自
@@ -439,10 +439,10 @@ Session pools:
                         "policy": "order" } }
   -s matches a session first, then a pool; on a pool hit one member is picked
   by policy and quota and launched with that member's full session config:
-    order   first available member in list order (default)
+    order   first available member in list order
     remain  the member with the most remaining credits
     expiry  the member whose earliest-expiring credits expire soonest
-            (burn soon-to-expire credits first)
+            (burn soon-to-expire credits first; default)
   "Available" means credentials configured, the credit query succeeded and
   remain > 0. Members without credentials, with failed queries or exhausted
   credits are skipped with one notice each; if nothing is available the
@@ -562,7 +562,7 @@ if(pl.length){
     const parts=[];
     if(v.description)parts.push(v.description);
     parts.push(mw+": "+((v.members||[]).join(",")));
-    parts.push(pw+": "+(v.policy||"order"));
+    parts.push(pw+": "+(v.policy||"expiry"));
     console.log("  "+n.padEnd(16)+lp+parts.join(sep));
   }
 }
@@ -582,7 +582,7 @@ const rows=Object.entries(c.sessions||{}).map(([n,v])=>{
   return {name:n,description:v.description||"",custom:d!==""&&path.resolve(d).startsWith(base)};
 });
 const pools=Object.entries(c.pools||{}).map(([n,v])=>({
-  name:n,description:v.description||"",members:v.members||[],policy:v.policy||"order"
+  name:n,description:v.description||"",members:v.members||[],policy:v.policy||"expiry"
 }));
 process.stdout.write(JSON.stringify({sessions:rows,pools},null,2)+"\n");
 ' "$SESSIONS_FILE" "$SESSIONS_DIR"
@@ -907,7 +907,7 @@ const [p,name]=process.argv.slice(1);
 const c=JSON.parse(fs.readFileSync(p,"utf8"));
 const v=(c.pools||{})[name];
 if(!v)process.exit(1);
-process.stdout.write(((v.members||[]).join("\t"))+"\n"+(v.policy||"order"));
+process.stdout.write(((v.members||[]).join("\t"))+"\n"+(v.policy||"expiry"));
 ' "$SESSIONS_FILE" "$qsession") || pool_raw=""
     if [[ -n "$pool_raw" ]]; then
       pool_members_line="$(sed -n '1p' <<<"$pool_raw")"
@@ -1265,7 +1265,7 @@ const [p,name]=process.argv.slice(1);
 const c=JSON.parse(fs.readFileSync(p,"utf8"));
 const v=(c.pools||{})[name];
 if(!v)process.exit(1);
-process.stdout.write(((v.members||[]).join("\t"))+"\n"+(v.policy||"order"));
+process.stdout.write(((v.members||[]).join("\t"))+"\n"+(v.policy||"expiry"));
 ' "$SESSIONS_FILE" "$session") || pool_raw=""
 if [[ -n "$pool_raw" ]]; then
   pool_members_line="$(sed -n '1p' <<<"$pool_raw")"
@@ -1276,7 +1276,7 @@ if [[ -n "$pool_raw" ]]; then
     order|remain|expiry) ;;
     *)
       m pool_bad_policy "$session" "$pool_policy" >&2
-      pool_policy="order" ;;
+      pool_policy="expiry" ;;
   esac
   pool_rows=""
   if [[ ${#pool_members_list[@]} -gt 0 ]]; then

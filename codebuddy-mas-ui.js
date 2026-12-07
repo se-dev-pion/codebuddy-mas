@@ -275,7 +275,7 @@ function page() {
     "tr.appendChild(el('td',null,p.name));" +
     "var pd2=el('td');pd2.appendChild(el('span','badge warn',window.L.poolBadge));tr.appendChild(pd2);" +
     "var pd3=el('td','muted',p.description||'');" +
-    "pd3.appendChild(el('div','hint',(p.members||[]).length+' '+window.L.poolMembersW+' · '+window.L.poolPolicyW+' '+(p.policy||'order')));tr.appendChild(pd3);" +
+    "pd3.appendChild(el('div','hint',(p.members||[]).length+' '+window.L.poolMembersW+' · '+window.L.poolPolicyW+' '+(p.policy||'expiry')));tr.appendChild(pd3);" +
     "var pd4=el('td');var pbq=el('button',null,window.L.quotaBtn);pbq.onclick=function(){api('/api/quota',{name:p.name},function(r){renderQuota(r.data||r)})};pd4.appendChild(pbq);" +
     "pd4.appendChild(document.createTextNode(' '));" +
     "var pbc=el('button',null,window.L.copyBtn);pbc.onclick=function(){var cmd='codebuddy-mas -s '+p.name;if(navigator.clipboard)navigator.clipboard.writeText(cmd);pbc.textContent=window.L.copied;setTimeout(function(){pbc.textContent=window.L.copyBtn},1200)};pd4.appendChild(pbc);" +
