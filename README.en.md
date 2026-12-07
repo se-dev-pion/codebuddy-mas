@@ -87,6 +87,44 @@ All configuration lives under `~/.codebuddy-mas/` (override with `CODEBUDDY_MAS_
 - Built-in sessions (`ai`/`cn`) point `clientAuthFile` at the local client credentials and cannot be removed
 - Custom sessions are created by `session add`; their config directory is `~/.codebuddy-mas/sessions/<name>` and credentials live only there (`auth/inline.info`, mode `600`), so `sessions.json` holds no plaintext
 
+## Using it as a Paseo provider
+
+`codebuddy-mas` can act as a [Paseo](https://paseo.sh/docs/custom-providers) custom provider directly: Paseo's ACP provider spawns whatever `command` you configure, and the wrapper forwards `--acp` to `codebuddy` verbatim, so each session becomes its own provider entry.
+
+First make sure the session is already signed in from a terminal (ACP mode has no interactive `/login`):
+
+```bash
+codebuddy-mas -s ai    # run /login on first use
+```
+
+Then add one `extends: "acp"` entry per session under `agents.providers` in `~/.paseo/config.json`. The provider commands below call `codebuddy-mas` directly: [Quick start](#quick-start) already links it onto your `PATH` (`/usr/local/bin/codebuddy-mas`), so no absolute path is needed.
+
+```json
+{
+  "agents": {
+    "providers": {
+      "codebuddy-ai": {
+        "extends": "acp",
+        "label": "CodeBuddy (ai)",
+        "command": ["codebuddy-mas", "-s", "ai", "--acp"]
+      },
+      "codebuddy-cn": {
+        "extends": "acp",
+        "label": "CodeBuddy (cn)",
+        "command": ["codebuddy-mas", "-s", "cn", "--acp"]
+      }
+    }
+  }
+}
+```
+
+Run `paseo reload` after saving; the change applies to sessions started afterwards.
+
+- A provider ID may only contain **lowercase letters, digits and hyphens**; `codebuddy-<session>` is a good convention
+- `command` is not run through a shell; use the `codebuddy-mas` command name, which is already on `PATH` after the Quick start linking step
+- Pass `CODEBUDDY_PKG_DIR`, `CODEBUDDY_MAS_HOME` and similar through the entry's `env` when they differ from the defaults
+- Models are reported by ACP at runtime, so there is no model list to declare
+
 ## More
 
 Full details — session fields, subcommand specifics, credential sources, environment variables, argument passing rules and exit codes — are in:

@@ -84,6 +84,44 @@ codebuddy-mas language en               # 切换到英文输出（默认中文�
 - 内置会话（`ai`/`cn`）的 `clientAuthFile` 指向本机客户端凭据，不可删除
 - 自定义会话由 `session add` 创建，配置目录为 `~/.codebuddy-mas/sessions/<name>`，凭据只存在该目录中（`auth/inline.info`，权限 `600`），`sessions.json` 不含明文
 
+## 作为 Paseo Provider 接入
+
+`codebuddy-mas` 可以直接作为 [Paseo](https://paseo.sh/zh-CN/docs/custom-providers) 的自定义 Provider：Paseo 的 ACP Provider 会启动配置的 `command`，包装器把 `--acp` 原样透传给 `codebuddy`，于是每个会话都能成为独立的 Provider 条目。
+
+先确保会话已在终端完成登录（ACP 模式没有交互式 `/login` 入口）：
+
+```bash
+codebuddy-mas -s ai    # 首次使用先运行 /login
+```
+
+然后在 `~/.paseo/config.json` 的 `agents.providers` 下，为要接入的会话各加一个 `extends: "acp"` 条目。下面的 Provider 命令直接使用 `codebuddy-mas`：[快速开始](#快速开始) 已经把它链接到 `PATH`（`/usr/local/bin/codebuddy-mas`），无需再写绝对路径。
+
+```json
+{
+  "agents": {
+    "providers": {
+      "codebuddy-ai": {
+        "extends": "acp",
+        "label": "CodeBuddy (ai)",
+        "command": ["codebuddy-mas", "-s", "ai", "--acp"]
+      },
+      "codebuddy-cn": {
+        "extends": "acp",
+        "label": "CodeBuddy (cn)",
+        "command": ["codebuddy-mas", "-s", "cn", "--acp"]
+      }
+    }
+  }
+}
+```
+
+保存后运行 `paseo reload`，改动对之后启动的会话生效。
+
+- Provider ID 只能用**小写字母、数字和连字符**，建议按 `codebuddy-<会话名>` 命名
+- `command` 不经过 shell，直接使用已加入 `PATH` 的 `codebuddy-mas` 命令名；这依赖于快速开始中的软链接安装步骤
+- `CODEBUDDY_PKG_DIR`、`CODEBUDDY_MAS_HOME` 等与默认值不同时，在该条目的 `env` 中传入
+- 模型列表由 ACP 在运行时上报，无需在配置里声明
+
 ## 更多
 
 完整说明——会话字段、子命令细节、凭据来源、环境变量、参数透传规则与退出码——见：
