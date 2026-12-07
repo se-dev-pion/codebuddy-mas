@@ -16,7 +16,7 @@ const SCRIPT = argvVal("script") || "";
 const SESSIONS_FILE = argvVal("sessions-file") || "";
 const LANG = argvVal("lang") === "en" ? "en" : "zh";
 const PORT = parseInt(argvVal("port") || "5217", 10) || 5217;
-const HOST = argvVal("host") || "127.0.0.1";
+const HOST = argvVal("host") || "0.0.0.0";
 const LOOPBACK_ONLY = HOST === "127.0.0.1" || HOST === "localhost" || HOST === "::1";
 
 const zh = {
@@ -69,7 +69,7 @@ const zh = {
   queryFail: "查询失败",
   badName: "名称需以字母开头，仅含字母、数字、下划线、连字符",
   opFail: "操作失败",
-  note: "默认仅监听本机；--lan 局域网模式（开发阶段暂无访问控制）请只在可信网络使用。凭据与 token 不会出现在本页面，请勿把端口暴露到公网。"
+  note: "默认监听所有网卡供局域网访问（开发阶段暂无访问控制），请只在可信网络使用。凭据与 token 不会出现在本页面，请勿把端口暴露到公网。"
 };
 const en = {
   title: "codebuddy-mas console",
@@ -121,7 +121,7 @@ const en = {
   queryFail: "Query failed",
   badName: "Name must start with a letter; letters, digits, _ and - only",
   opFail: "Operation failed",
-  note: "Loopback only by default; --lan LAN mode has no access control during development — trusted networks only. Credentials and tokens never appear here; do not expose this port to the public internet."
+  note: "Bound to all interfaces for LAN access by default (no access control during development) — trusted networks only. Credentials and tokens never appear here; do not expose this port to the public internet."
 };
 const L = LANG === "en" ? en : zh;
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;

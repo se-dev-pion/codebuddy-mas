@@ -26,7 +26,7 @@ A session must always be chosen explicitly with `-s/--session`. There is no defa
 - **Session pools**: define pools and policies in `sessions.json` (expiring-first by default; also list order and most remain); `-s <pool>` automatically launches a member with credits; `"relay": true` keeps one conversation across member switches — process boundary only, no request-level proxying
 - **Full pass-through**: everything except `-s/--session` and the subcommands is forwarded verbatim to `codebuddy`
 - **Bilingual output**: help, prompts and errors in Chinese or English, switched and persisted with the `language` subcommand (Chinese by default)
-- **Local console**: `codebuddy-mas ui` opens a web page to view each account's credit composition and expiry detail, and to add/remove sessions (loopback only by default; `--lan` opens LAN access, no access control during development)
+- **Local console**: `codebuddy-mas ui` opens a web page to view each account's credit composition and expiry detail, and to add/remove sessions (LAN-accessible by default, no access control during development; `CODEBUDDY_UI_HOST=127.0.0.1` for loopback only)
 - **Zero-dependency build**: the core is a single Bash script and the console is a dependency-free Node file; nothing to compile, no third-party packages, Node.js is the only runtime dependency
 
 ## Requirements
@@ -60,7 +60,7 @@ codebuddy-mas -s cn                     # interactive session
 codebuddy-mas session add               # add a custom account
 codebuddy-mas session remove -s work1   # remove a custom account (with its directory)
 codebuddy-mas session quota             # show credit remain and expiry per account
-codebuddy-mas ui                        # local web console (127.0.0.1:5217)
+codebuddy-mas ui                        # web console (LAN-accessible, port 5217)
 ```
 
 ## Session configuration
@@ -153,7 +153,7 @@ These are future directions and are not available in the current release.
 
 ## Security note
 
-`~/.codebuddy-mas/sessions.json` and the credential files under `~/.codebuddy-mas/sessions/` are sensitive. Keep them at mode `600` and never commit them (the repo's `.gitignore` already ignores `sessions.json`). The web console binds to loopback only by default; with `--lan` there is currently no access control (development stage) — use it on trusted networks only.
+`~/.codebuddy-mas/sessions.json` and the credential files under `~/.codebuddy-mas/sessions/` are sensitive. Keep them at mode `600` and never commit them (the repo's `.gitignore` already ignores `sessions.json`). The web console binds to all interfaces for LAN access by default; there is currently no access control (development stage) — use it on trusted networks only; set `CODEBUDDY_UI_HOST=127.0.0.1` for loopback only.
 
 ## License
 

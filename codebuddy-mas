@@ -150,8 +150,8 @@ m() {
     en:quota_dash)     printf '-' ;;
     zh:err_ui_missing) printf '错误: 未找到 %s，Web UI 不可用\n' "$1" ;;
     en:err_ui_missing) printf 'Error: %s not found; the web UI is unavailable\n' "$1" ;;
-    zh:err_ui_arg) printf '错误: ui 子命令未知参数: %s（可用: --lan）\n' "$1" ;;
-    en:err_ui_arg) printf 'Error: unknown ui argument: %s (available: --lan)\n' "$1" ;;
+    zh:err_ui_arg) printf '错误: ui 子命令不接受参数: %s\n' "$1" ;;
+    en:err_ui_arg) printf 'Error: the ui subcommand takes no arguments: %s\n' "$1" ;;
     zh:pool_using)        printf '[codebuddy-mas] 池 %s → 成员 %s（策略 %s）\n' "$1" "$2" "$3" ;;
     en:pool_using)        printf '[codebuddy-mas] pool %s -> member %s (policy %s)\n' "$1" "$2" "$3" ;;
     zh:pool_member_ok)    printf '  - 成员 %s：剩余 %s，最近到期 %s\n' "$1" "$2" "$3" ;;
@@ -201,7 +201,7 @@ usage_zh() {
   codebuddy-mas session add [-s <name>]   交互式添加自定义会话
   codebuddy-mas session remove -s <name>  删除自定义会话（含会话目录）
   codebuddy-mas session quota [-s <name>] 查询积分余量与到期时间（--json 输出 JSON）
-  codebuddy-mas ui [--lan]                 本地 Web 控制台（默认仅本机；--lan 开放局域网）
+  codebuddy-mas ui                         打开 Web 控制台（局域网可访问，默认端口 5217）
   codebuddy-mas language [zh|en]          切换输出语言（无参数则交互选择，默认中文）
 示例:
   codebuddy-mas -s ai              # 国际版（www.codebuddy.ai）
@@ -222,7 +222,7 @@ Subcommands:
   codebuddy-mas session add [-s <name>]   Add a custom session interactively
   codebuddy-mas session remove -s <name>  Remove a custom session (including its directory)
   codebuddy-mas session quota [-s <name>]  Show credit remain/expiry (--json for machine output)
-  codebuddy-mas ui [--lan]                 Local web console (loopback only by default; --lan opens LAN access)
+  codebuddy-mas ui                         Open the web console (LAN-accessible, port 5217 by default)
   codebuddy-mas language [zh|en]          Switch output language (interactive if omitted; Chinese by default)
 Examples:
   codebuddy-mas -s ai              # International (www.codebuddy.ai)
@@ -327,14 +327,13 @@ codebuddy-mas — CodeBuddy CLI 多账号会话包装器
   不同可能需要显式 --model。
 
 Web UI:
-  codebuddy-mas ui 启动本地控制台，默认仅监听 127.0.0.1（默认端口
-  5217，可用 CODEBUDDY_UI_PORT 覆盖）。加 --lan（或设 CODEBUDDY_UI_HOST）
-  时绑定所有网卡供局域网访问。当前为开发阶段，局域网模式暂无访问
-  控制，请只在可信网络使用，切勿暴露到公网。页面可查看各会话积分
-  余量、构成与到期明细，添加/删除自定义会话。数据全部复用 session
-  子命令（含 --json），凭据与 CLI token 不会出现在页面或接口响应中。
-  需要与脚本同目录的 codebuddy-mas-ui.js（Node 标准库实现，无第
-  三方依赖）。
+  codebuddy-mas ui 启动控制台，默认监听所有网卡供局域网访问（端口
+  5217，可用 CODEBUDDY_UI_PORT 覆盖；设 CODEBUDDY_UI_HOST=127.0.0.1
+  可改为仅本机）。当前为开发阶段，暂无访问控制，请只在可信网络使
+  用，切勿暴露到公网。页面可查看各会话积分余量、构成与到期明细，
+  添加/删除自定义会话。数据全部复用 session 子命令（含 --json），
+  凭据与 CLI token 不会出现在页面或接口响应中。需要与脚本同目录的
+  codebuddy-mas-ui.js（Node 标准库实现，无第三方依赖）。
 
 环境变量:
   CODEBUDDY_PKG_DIR                CodeBuddy 包目录
@@ -346,7 +345,7 @@ Web UI:
   CODEBUDDY_AUTH_FILE_PATH         由脚本导出给 CLI：当前会话凭据文件
   CODEBUDDY_INTERNET_ENVIRONMENT   由脚本导出给 CLI：external / internal
   CODEBUDDY_UI_PORT                Web UI 端口（默认 5217）
-  CODEBUDDY_UI_HOST                Web UI 监听地址（默认 127.0.0.1；ui --lan 时默认 0.0.0.0）
+  CODEBUDDY_UI_HOST                Web UI 监听地址（默认 0.0.0.0；设 127.0.0.1 仅本机）
 
 参数透传:
   只有出现在位置参数之前的第一个 -s/--session 会被识别为会话选择，
@@ -480,16 +479,16 @@ Session pools:
   to differing model lineups.
 
 Web UI:
-  codebuddy-mas ui starts a local console bound to 127.0.0.1 by default
-  (port 5217, override with CODEBUDDY_UI_PORT). With --lan (or
-  CODEBUDDY_UI_HOST) it binds all interfaces for LAN access. This is a
-  development stage: LAN mode currently has no access control — use it on
-  trusted networks only, never on the public internet. The page shows each
-  session's credit remain, composition and expiry detail, and adds/removes
-  custom sessions. All data reuses the session subcommands (including
-  --json); credentials and CLI tokens never appear in the page or API
-  responses. Requires codebuddy-mas-ui.js next to this script (Node standard
-  library only, no third-party packages).
+  codebuddy-mas ui starts a console bound to all interfaces for LAN access
+  by default (port 5217, override with CODEBUDDY_UI_PORT; set
+  CODEBUDDY_UI_HOST=127.0.0.1 for loopback only). This is a development
+  stage: there is no access control yet — use it on trusted networks only,
+  never on the public internet. The page shows each session's credit
+  remain, composition and expiry detail, and adds/removes custom sessions.
+  All data reuses the session subcommands (including --json); credentials
+  and CLI tokens never appear in the page or API responses. Requires
+  codebuddy-mas-ui.js next to this script (Node standard library only, no
+  third-party packages).
 
 Environment variables:
   CODEBUDDY_PKG_DIR                CodeBuddy package directory
@@ -501,7 +500,7 @@ Environment variables:
   CODEBUDDY_AUTH_FILE_PATH         Exported by the script to the CLI: current session credential file
   CODEBUDDY_INTERNET_ENVIRONMENT   Exported by the script to the CLI: external / internal
   CODEBUDDY_UI_PORT                Web UI port (default 5217)
-  CODEBUDDY_UI_HOST                Web UI bind address (default 127.0.0.1; 0.0.0.0 with ui --lan)
+  CODEBUDDY_UI_HOST                Web UI bind address (default 0.0.0.0; 127.0.0.1 for loopback only)
 
 Argument passing:
   Only the first -s/--session appearing before any positional argument selects the
@@ -1055,33 +1054,23 @@ if [[ "$subcmd" == "language" ]]; then
 fi
 
 if [[ "$subcmd" == "ui" ]]; then
-  ui_lan=0
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --lan)
-        ui_lan=1; shift ;;
-      *)
-        m err_ui_arg "$1" >&2
-        exit 2 ;;
-    esac
-  done
+  if [[ $# -gt 0 ]]; then
+    m err_ui_arg "$1" >&2
+    exit 2
+  fi
   ui_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
   ui_js="$ui_dir/codebuddy-mas-ui.js"
   if [[ ! -f "$ui_js" ]]; then
     m err_ui_missing "$ui_js" >&2
     exit 1
   fi
-  # 默认仅本机；--lan 或 CODEBUDDY_UI_HOST 时开放局域网（服务器会启用访问令牌）
-  ui_host="127.0.0.1"
-  if [[ "$ui_lan" == "1" || -n "${CODEBUDDY_UI_HOST:-}" ]]; then
-    ui_host="${CODEBUDDY_UI_HOST:-0.0.0.0}"
-  fi
+  # 默认监听所有网卡供局域网访问；CODEBUDDY_UI_HOST=127.0.0.1 可改为仅本机
   exec node "$ui_js" \
     --script "$ui_dir/codebuddy-mas" \
     --sessions-file "$SESSIONS_FILE" \
     --lang "$LANG_CODE" \
     --port "${CODEBUDDY_UI_PORT:-5217}" \
-    --host "$ui_host"
+    --host "${CODEBUDDY_UI_HOST:-0.0.0.0}"
 fi
 
 if [[ "$subcmd" == "session" && "$action" == "add" ]]; then

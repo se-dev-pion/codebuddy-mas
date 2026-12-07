@@ -13,7 +13,7 @@
 | 路径 | 说明 |
 | --- | --- |
 | `codebuddy-mas` | 核心实现，单文件 Bash 脚本，可执行 |
-| `codebuddy-mas-ui.js` | 本地 Web 控制台（`codebuddy-mas ui` 启动）。Node 标准库实现，零第三方依赖；默认仅监听 `127.0.0.1`，`ui --lan`/`CODEBUDDY_UI_HOST` 开放局域网——开发阶段暂无访问控制（访问令牌实现留在 git 历史，发布前需恢复），数据复用 session 子命令，凭据与 token 不出现在页面或接口响应中，不要默认公网监听或引入构建步骤 |
+| `codebuddy-mas-ui.js` | Web 控制台（`codebuddy-mas ui` 启动）。Node 标准库实现，零第三方依赖；默认监听 `0.0.0.0` 供局域网访问——开发阶段暂无访问控制（访问令牌实现留在 git 历史，发布前需恢复；`CODEBUDDY_UI_HOST=127.0.0.1` 可仅本机），数据复用 session 子命令，凭据与 token 不出现在页面或接口响应中，不要暴露公网或引入构建步骤 |
 | `README.md` | 中文文档（主文档），只保留功能概要与最小使用指南 |
 | `README.en.md` | 英文文档，内容须与中文版逐节对应 |
 | `sessions.json` | 会话配置模板。**已被 `.gitignore` 忽略**，不要提交真实凭据 |
@@ -47,7 +47,7 @@ bash -n codebuddy-mas
 # 列出会话（sessions.json 缺失时会自动创建）
 ./codebuddy-mas session list
 
-# 本地 Web 控制台（127.0.0.1:5217，需同目录的 codebuddy-mas-ui.js）
+# Web 控制台（局域网可访问，端口 5217，需同目录的 codebuddy-mas-ui.js）
 ./codebuddy-mas ui
 ```
 
@@ -145,8 +145,7 @@ rm -rf "$TMP"
 - [ ] `relay: true` 的池：首次启动注入 `--session-id`；换成员启动时转录迁移（源成员 configDir → 目标成员 configDir 同路径）并注入 `-r`；用户自带 resume 参数时不注入；状态写入 pool-state.json（600）
 - [ ] relay 池的 `-p` 任务：配额类错误（429/quota/额度等特征）退出时按偏好顺序自动换成员重试并封顶成员数；非配额错误原样退出；状态最终成员正确
 - [ ] `-s x session quota` 中的 `quota` 属于透传参数，不被识别为子命令
-- [ ] `codebuddy-mas ui` 默认仅监听 `127.0.0.1`（`ss -tln` 核对）；缺同目录 `codebuddy-mas-ui.js` 时报错且 rc=1
-- [ ] `ui --lan`（或 `CODEBUDDY_UI_HOST`）监听 `0.0.0.0`；当前开发阶段无访问控制，仅限可信网络验证
+- [ ] `codebuddy-mas ui` 默认监听 `0.0.0.0`（`ss -tln` 核对，开发阶段无访问控制）；`CODEBUDDY_UI_HOST=127.0.0.1` 时仅本机；缺同目录 `codebuddy-mas-ui.js` 时报错且 rc=1；ui 不接受任何参数
 - [ ] UI 的 add/remove 走 `session add/remove` 子命令：目录与凭据规则一致（`600`、`sessions.json` 无明文、remove 连目录清理）
 - [ ] UI 的 quota 接口返回与 `session quota --json` 相同结构，任何响应不含 token
 - [ ] 裸 `session`、`session <未知动作>` 均报错且退出码为 `2`；`sessions`/`add`/`remove` 不再是子命令（走缺 `-s` 用法错误，rc=2）
