@@ -142,7 +142,8 @@ The `language` subcommand saves the choice to the `language` field of `~/.codebu
 These are future directions and are not available in the current release.
 
 - **Persistent per-session model selection**: Remember each session's last model, reuse it when `--model` is omitted, let explicit arguments win, and keep pass-through and config backward compatible.
-- **Windows support**: Instead of adding a native Windows entry point, refactor the project into an npm-published CLI tool with one entry point for session management, language switching and argument pass-through on macOS, Linux and Windows.
+- **Go rewrite and npm distribution**: Rewrite the single-file Bash script in Go and ship prebuilt binaries through npm, so one entry point covers session management, language switching and argument pass-through on macOS, Linux and Windows.
+- **Graphical UI**: Provide a graphical entry point for session management; the tech stack is yet to be decided.
 - **Paseo provider plugin**: Package `codebuddy-mas` as a Paseo provider plugin so Paseo can discover and dispatch multi-account sessions managed by this tool.
 - **Multi-account model routing groups**: Offer Magpie-style routing-group configuration that automatically groups same-named models across accounts; support intelligent switching and failover within a group while keeping explicit model choices first.
 
